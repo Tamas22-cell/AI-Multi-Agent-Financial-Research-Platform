@@ -1,5 +1,7 @@
 # AI Multi-Agent Financial Research Platform
 
+![Full platform architecture and roadmap v1.0 to v7.0.12](docs/images/full-platform-roadmap-v1-v7-0-12.png)
+
 ![AI Multi-Agent Financial Research Platform](6a67ad51-9dff-441f-ac41-43154dc85e6e.png)
 
 > Python 3.12+ · Multi-agent intelligence · Equities & crypto · Research-oriented, not investment advice
