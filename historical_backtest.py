@@ -265,6 +265,53 @@ def _finish_bucket(bucket):
     }
 
 
+
+def _non_overlapping_summary(samples, agent_name, horizon):
+    """Compound directional trades without overlapping holding periods."""
+    candidates = sorted(
+        (
+            sample
+            for sample in samples
+            if sample["agent"] == agent_name
+            and horizon in sample["horizons"]
+            and sample["signal"] in {"bullish", "bearish"}
+        ),
+        key=lambda sample: sample["signal_date"],
+    )
+    equity = 1.0
+    peak = 1.0
+    max_drawdown_pct = 0.0
+    last_exit = None
+    trade_count = 0
+    winning_trades = 0
+
+    for sample in candidates:
+        entry_date = datetime.fromisoformat(sample["signal_date"]).date()
+        horizon_result = sample["horizons"][horizon]
+        exit_date = datetime.fromisoformat(horizon_result["future_date"]).date()
+        if last_exit is not None and entry_date <= last_exit:
+            continue
+
+        trade_return = float(horizon_result["gross_directional_return_pct"])
+        equity *= 1 + trade_return / 100
+        peak = max(peak, equity)
+        if peak > 0:
+            max_drawdown_pct = min(max_drawdown_pct, (equity / peak - 1) * 100)
+        trade_count += 1
+        winning_trades += int(trade_return > 0)
+        last_exit = exit_date
+
+    return {
+        "trades": trade_count,
+        "winning_trades": winning_trades,
+        "win_rate_pct": round(winning_trades / trade_count * 100, 2) if trade_count else None,
+        "compounded_gross_return_pct": round((equity - 1) * 100, 4),
+        "max_drawdown_pct": round(max_drawdown_pct, 4),
+        "overlap_policy": "One directional position at a time; signals during an open holding period are skipped.",
+    }
+
+
+
 def run_backtest(period="2y"):
     histories = _download_histories(period)
     spy_close = _close_series(histories.get("SPY"))
@@ -400,6 +447,10 @@ def run_backtest(period="2y"):
             "benchmark": AGENT_BENCHMARKS[agent_name],
             "weighted_accuracy_pct": round(weighted_accuracy, 2) if weighted_accuracy is not None else None,
             "horizons": finished,
+            "non_overlapping": {
+                horizon: _non_overlapping_summary(samples, agent_name, horizon)
+                for horizon in horizon_days
+            },
         }
 
     return {
@@ -447,6 +498,13 @@ def main():
     for agent_name, agent_result in result["agents"].items():
         print(f"\n{agent_name.upper()} | benchmark={agent_result['benchmark']} | weighted accuracy={agent_result['weighted_accuracy_pct']}")
         for horizon, stats in agent_result["horizons"].items():
+            non_overlapping = agent_result["non_overlapping"][horizon]
+            print(
+                f"    non-overlap · trades={non_overlapping['trades']} · "
+                f"win rate={non_overlapping['win_rate_pct']}% · "
+                f"compounded gross return={non_overlapping['compounded_gross_return_pct']}% · "
+                f"max drawdown={non_overlapping['max_drawdown_pct']}%"
+            )
             print(
                 f"  {horizon.upper():3} · n={stats['evaluated']} · "
                 f"accuracy={stats['accuracy_pct']}% · "
