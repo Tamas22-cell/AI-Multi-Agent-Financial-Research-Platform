@@ -14,10 +14,8 @@ import yfinance as yf
 
 from agents.crypto_agent import CryptoAgent
 from agents.macro_agent import MacroAgent
-from agents.risk_agent import RiskAgent
 from agents.stock_agent import StockAgent
 from agents.technical_agent import TechnicalAgent
-from data.risk_data import get_risk_data
 from data.technical_data import get_technical_data
 from evaluation import SignalEvaluator
 
@@ -46,7 +44,6 @@ AGENT_BENCHMARKS = {
     "stock": "SPY",
     "crypto": "BTC-USD",
     "technical": "SPY",
-    "risk": "SPY",
 }
 
 
@@ -209,20 +206,6 @@ def _build_crypto_data(histories, signal_date):
     return output
 
 
-def _build_risk_data(histories, signal_date):
-    columns = {}
-    for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
-        history = _history_as_of(histories.get(symbol), signal_date)
-        close = _close_series(history).tail(64)
-        if not close.empty:
-            columns[symbol] = close
-    if len(columns) < 2:
-        return {}
-    prices = pd.concat(columns, axis=1, sort=True)
-    prices.columns = list(columns)
-    return get_risk_data(prices=prices)
-
-
 def _download_histories(period):
     histories = {}
     for symbol in sorted(PRICE_SYMBOLS):
@@ -293,7 +276,6 @@ def run_backtest(period="2y"):
         "stock": StockAgent(),
         "crypto": CryptoAgent(),
         "technical": TechnicalAgent(),
-        "risk": RiskAgent(),
     }
     evaluator = SignalEvaluator()
     horizon_days = evaluator.horizons
@@ -327,7 +309,6 @@ def run_backtest(period="2y"):
                 ticker="BTC-USD",
                 history=views.get("BTC-USD", pd.DataFrame()).tail(130),
             ),
-            "risk": _build_risk_data(views, signal_date),
         }
 
         for agent_name, agent in agent_instances.items():
@@ -429,6 +410,7 @@ def run_backtest(period="2y"):
         "signal_dates": len(signal_dates),
         "agents_included": list(agent_instances),
         "agents_excluded": {
+            "risk": "The Risk Agent assesses portfolio risk, not market direction; a validated forward risk-state target is not yet defined.",
             "onchain": "Historical on-chain replay adapter is not implemented.",
             "derivatives": "Historical funding/open-interest replay adapter is not implemented.",
             "news": "Historical headline archive is not available in the current data pipeline.",
