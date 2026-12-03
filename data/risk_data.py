@@ -108,4 +108,9 @@ def get_risk_data():
             .round(2)
             .to_dict()
         ),
+
+        "_metadata": {
+            "source": "Yahoo Finance",
+            "as_of": prices.index[-1].isoformat(),
+        },
     }
