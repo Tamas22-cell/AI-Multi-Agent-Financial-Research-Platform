@@ -164,6 +164,11 @@ def get_technical_data(ticker="BTC-USD"):
                 float(price_7d_change),
                 2
             ),
+
+            "_metadata": {
+                "source": "Yahoo Finance",
+                "as_of": close.index[-1].isoformat(),
+            },
         }
 
     except Exception as error:
