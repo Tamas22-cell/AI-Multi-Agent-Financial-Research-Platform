@@ -266,7 +266,13 @@ def _finish_bucket(bucket):
 
 
 
-def _non_overlapping_summary(samples, agent_name, horizon):
+def _non_overlapping_summary(
+    samples,
+    agent_name,
+    horizon,
+    benchmark_close,
+    cost_bps_per_side=0.0,
+):
     """Compound directional trades without overlapping holding periods."""
     candidates = sorted(
         (
@@ -279,11 +285,14 @@ def _non_overlapping_summary(samples, agent_name, horizon):
         key=lambda sample: sample["signal_date"],
     )
     equity = 1.0
+    benchmark_equity = 1.0
     peak = 1.0
     max_drawdown_pct = 0.0
     last_exit = None
     trade_count = 0
-    winning_trades = 0
+    gross_winners = 0
+    net_winners = 0
+    cost_factor = 1 - cost_bps_per_side / 10000
 
     for sample in candidates:
         entry_date = datetime.fromisoformat(sample["signal_date"]).date()
@@ -292,27 +301,72 @@ def _non_overlapping_summary(samples, agent_name, horizon):
         if last_exit is not None and entry_date <= last_exit:
             continue
 
-        trade_return = float(horizon_result["gross_directional_return_pct"])
-        equity *= 1 + trade_return / 100
-        peak = max(peak, equity)
+        entry_price = _price_on_or_before(benchmark_close, entry_date)
+        exit_price = _price_on_or_before(benchmark_close, exit_date)
+        if entry_price is None or exit_price is None or entry_price <= 0:
+            continue
+
+        direction = 1.0 if sample["signal"] == "bullish" else -1.0
+        market_return = (exit_price / entry_price - 1) * 100
+        gross_trade_return = direction * market_return
+        net_trade_factor = (1 + gross_trade_return / 100) * cost_factor * cost_factor
+        net_trade_return = (net_trade_factor - 1) * 100
+
+        benchmark_equity *= 1 + market_return / 100
+        equity *= cost_factor
         if peak > 0:
             max_drawdown_pct = min(max_drawdown_pct, (equity / peak - 1) * 100)
+
+        for index_value, price in benchmark_close.items():
+            current_date = _index_date(index_value)
+            if current_date <= entry_date or current_date > exit_date:
+                continue
+            marked_equity = equity * (
+                1 + direction * (float(price) / entry_price - 1)
+            )
+            if marked_equity > peak:
+                peak = marked_equity
+            if peak > 0:
+                max_drawdown_pct = min(
+                    max_drawdown_pct,
+                    (marked_equity / peak - 1) * 100,
+                )
+
+        equity *= (1 + gross_trade_return / 100) * cost_factor
+        if equity > peak:
+            peak = equity
+        if peak > 0:
+            max_drawdown_pct = min(
+                max_drawdown_pct,
+                (equity / peak - 1) * 100,
+            )
+
         trade_count += 1
-        winning_trades += int(trade_return > 0)
+        gross_winners += int(gross_trade_return > 0)
+        net_winners += int(net_trade_return > 0)
         last_exit = exit_date
 
+    gross_equity = equity / (cost_factor ** (2 * trade_count)) if trade_count and cost_factor else equity
     return {
         "trades": trade_count,
-        "winning_trades": winning_trades,
-        "win_rate_pct": round(winning_trades / trade_count * 100, 2) if trade_count else None,
-        "compounded_gross_return_pct": round((equity - 1) * 100, 4),
+        "gross_win_rate_pct": round(gross_winners / trade_count * 100, 2) if trade_count else None,
+        "net_win_rate_pct": round(net_winners / trade_count * 100, 2) if trade_count else None,
+        "compounded_gross_return_pct": round((gross_equity - 1) * 100, 4),
+        "compounded_net_return_pct": round((equity - 1) * 100, 4),
+        "benchmark_compounded_gross_return_pct": round((benchmark_equity - 1) * 100, 4),
+        "net_excess_vs_benchmark_pct_points": round(
+            ((equity - 1) - (benchmark_equity - 1)) * 100,
+            4,
+        ),
+        "cost_bps_per_side": cost_bps_per_side,
         "max_drawdown_pct": round(max_drawdown_pct, 4),
         "overlap_policy": "One directional position at a time; signals during an open holding period are skipped.",
+        "drawdown_method": "Daily close-to-close mark-to-market during open positions.",
     }
 
-
-
-def run_backtest(period="2y"):
+def run_backtest(period="2y", cost_bps_per_side=0.0):
+    if cost_bps_per_side < 0:
+        raise ValueError("Cost per side must be non-negative.")
     histories = _download_histories(period)
     spy_close = _close_series(histories.get("SPY"))
     if len(spy_close) < 100:
@@ -443,12 +497,19 @@ def run_backtest(period="2y"):
             if weight_total
             else None
         )
+        benchmark_close = _close_series(histories.get(AGENT_BENCHMARKS[agent_name]))
         agent_results[agent_name] = {
             "benchmark": AGENT_BENCHMARKS[agent_name],
             "weighted_accuracy_pct": round(weighted_accuracy, 2) if weighted_accuracy is not None else None,
             "horizons": finished,
             "non_overlapping": {
-                horizon: _non_overlapping_summary(samples, agent_name, horizon)
+                horizon: _non_overlapping_summary(
+                    samples,
+                    agent_name,
+                    horizon,
+                    benchmark_close,
+                    cost_bps_per_side,
+                )
                 for horizon in horizon_days
             },
         }
@@ -457,6 +518,10 @@ def run_backtest(period="2y"):
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "exploratory_historical_backtest",
         "period_requested": period,
+        "assumptions": {
+            "cost_bps_per_side": cost_bps_per_side,
+            "cost_note": "Applied at each position entry and exit; default is zero because actual venue costs were not provided.",
+        },
         "source": SOURCE_NAME,
         "signal_dates": len(signal_dates),
         "agents_included": list(agent_instances),
@@ -484,9 +549,18 @@ def run_backtest(period="2y"):
 def main():
     parser = argparse.ArgumentParser(description="Run historical walk-forward replay for price-based agents.")
     parser.add_argument("--period", default="2y", help="Yahoo Finance history period, for example 1y or 2y.")
+    parser.add_argument(
+        "--cost-bps-per-side",
+        type=float,
+        default=0.0,
+        help="Estimated cost in basis points for each entry or exit (default: 0).",
+    )
     args = parser.parse_args()
 
-    result = run_backtest(period=args.period)
+    result = run_backtest(
+        period=args.period,
+        cost_bps_per_side=args.cost_bps_per_side,
+    )
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_FILE.write_text(
         json.dumps(_safe_json(result), indent=2, ensure_ascii=False, allow_nan=False),
@@ -501,9 +575,12 @@ def main():
             non_overlapping = agent_result["non_overlapping"][horizon]
             print(
                 f"    non-overlap · trades={non_overlapping['trades']} · "
-                f"win rate={non_overlapping['win_rate_pct']}% · "
-                f"compounded gross return={non_overlapping['compounded_gross_return_pct']}% · "
-                f"max drawdown={non_overlapping['max_drawdown_pct']}%"
+                f"net win rate={non_overlapping['net_win_rate_pct']}% · "
+                f"strategy gross/net={non_overlapping['compounded_gross_return_pct']}%/"
+                f"{non_overlapping['compounded_net_return_pct']}% · "
+                f"benchmark same windows={non_overlapping['benchmark_compounded_gross_return_pct']}% · "
+                f"net excess={non_overlapping['net_excess_vs_benchmark_pct_points']} pp · "
+                f"max daily-close drawdown={non_overlapping['max_drawdown_pct']}%"
             )
             print(
                 f"  {horizon.upper():3} · n={stats['evaluated']} · "
