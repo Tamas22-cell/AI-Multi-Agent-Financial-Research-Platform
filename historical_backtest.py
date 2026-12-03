@@ -440,7 +440,7 @@ def main():
             print(
                 f"  {horizon.upper():3} · n={stats['evaluated']} · "
                 f"accuracy={stats['accuracy_pct']}% · "
-                f"avg return={stats['average_benchmark_return_pct']}%"
+                f"avg benchmark return={stats['average_benchmark_return_pct']}%"
             )
     print(f"\nSaved: {OUTPUT_FILE}")
     print("Exploratory historical replay only; it does not change the live leaderboard.")
