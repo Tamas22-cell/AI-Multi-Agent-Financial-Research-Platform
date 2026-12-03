@@ -119,21 +119,51 @@
 
         const evidenceList = document.createElement("ul");
         evidenceList.className = "evidence";
-        const evidence = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? Object.entries(agent.evidence) : [];
+        const evidenceObject = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? agent.evidence : {};
+        const metadata = evidenceObject._metadata && typeof evidenceObject._metadata === "object" ? evidenceObject._metadata : {};
+        const globalMetadata = metadata.source ? metadata : {};
+        const evidence = Object.entries(evidenceObject)
+          .filter(([key]) => key !== "_metadata")
+          .sort((a, b) => Number(Array.isArray(b[1])) - Number(Array.isArray(a[1])));
         let rows = 0;
-        for (const [symbol, details] of evidence) {
-          if (!details || typeof details !== "object" || Array.isArray(details)) continue;
-          const source = details.source || "source not recorded";
-          const asOf = details.as_of || details.timestamp || "timestamp not recorded";
-          const price = details.price == null ? "" : " · price " + formatNumber(details.price, 4);
-          const change = details.change_pct == null ? "" : " · 1D " + formatNumber(details.change_pct) + "%";
-          const row = document.createElement("li");
-          row.textContent = symbol + " · " + source + " · " + asOf + price + change;
-          evidenceList.appendChild(row);
-          rows += 1;
+        for (const [key, details] of evidence) {
+          if (Array.isArray(details)) {
+            for (const item of details) {
+              if (!item || typeof item !== "object") continue;
+              const title = item.title || item.headline || "News item";
+              const source = item.source || item.publisher || "source not included";
+              const asOf = item.published || item.as_of || "timestamp not supplied";
+              const row = document.createElement("li");
+              row.textContent = title + " · " + source + " · " + asOf;
+              evidenceList.appendChild(row);
+              rows += 1;
+              if (rows >= 8) break;
+            }
+          } else if (details && typeof details === "object") {
+            const fieldMetadata = metadata[key] && typeof metadata[key] === "object" ? metadata[key] : {};
+            const source = details.source || fieldMetadata.source || globalMetadata.source || "derived metric";
+            const asOf = details.as_of || details.timestamp || fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
+            const values = Object.entries(details)
+              .filter(([field, value]) => !["source", "as_of", "timestamp"].includes(field) && (typeof value === "number" || typeof value === "string"))
+              .slice(0, 3)
+              .map(([field, value]) => field + "=" + value)
+              .join(" · ");
+            const row = document.createElement("li");
+            row.textContent = key + " · " + source + " · " + asOf + (values ? " · " + values : "");
+            evidenceList.appendChild(row);
+            rows += 1;
+          } else if (details != null) {
+            const fieldMetadata = metadata[key] && typeof metadata[key] === "object" ? metadata[key] : {};
+            const source = fieldMetadata.source || globalMetadata.source || "derived metric";
+            const asOf = fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
+            const row = document.createElement("li");
+            row.textContent = key + " · " + source + " · " + asOf + " · value " + details;
+            evidenceList.appendChild(row);
+            rows += 1;
+          }
           if (rows >= 8) break;
         }
-        if (rows === 0) addText(evidenceList, "li", "", "No per-asset source timestamps in this report.");
+        if (rows === 0) addText(evidenceList, "li", "", "No source evidence is available in this report.");
         card.appendChild(evidenceList);
         agentGrid.appendChild(card);
       }
