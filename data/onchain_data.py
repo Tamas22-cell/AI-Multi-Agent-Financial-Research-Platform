@@ -1,7 +1,10 @@
+from datetime import datetime, timezone
+
 import requests
 
 
 BASE_URL = "https://api.blockchain.info/charts"
+SOURCE_NAME = "Blockchain.com Charts API"
 
 
 def _get_chart(chart_name, timespan="7days"):
@@ -47,9 +50,28 @@ def _calculate_period_change(values):
     return ((latest - first) / first) * 100
 
 
+def _source_metadata(values):
+    metadata = {"source": SOURCE_NAME}
+
+    if values:
+        try:
+            timestamp = float(values[-1]["x"])
+            if timestamp > 10_000_000_000:
+                timestamp /= 1000
+            metadata["as_of"] = datetime.fromtimestamp(
+                timestamp,
+                tz=timezone.utc,
+            ).isoformat()
+        except (KeyError, TypeError, ValueError, OSError):
+            pass
+
+    return metadata
+
+
 def get_onchain_data():
     try:
         data = {}
+        metadata = {}
 
         # --------------------------------------------------
         # HASHRATE
@@ -73,12 +95,14 @@ def get_onchain_data():
                 hashrate_1d,
                 2,
             )
+            metadata["hashrate_change_pct"] = _source_metadata(hash_rate)
 
         if hashrate_7d is not None:
             data["hashrate_7d_change_pct"] = round(
                 hashrate_7d,
                 2,
             )
+            metadata["hashrate_7d_change_pct"] = _source_metadata(hash_rate)
 
         # --------------------------------------------------
         # BTC PRICE
@@ -102,12 +126,14 @@ def get_onchain_data():
                 price_1d,
                 2,
             )
+            metadata["btc_price_change_pct"] = _source_metadata(market_price)
 
         if price_7d is not None:
             data["btc_price_7d_change_pct"] = round(
                 price_7d,
                 2,
             )
+            metadata["btc_price_7d_change_pct"] = _source_metadata(market_price)
 
         # --------------------------------------------------
         # TRANSACTION ACTIVITY
@@ -131,12 +157,14 @@ def get_onchain_data():
                 tx_change,
                 2,
             )
+            metadata["transactions_change_pct"] = _source_metadata(transactions)
 
         if tx_7d_change is not None:
             data["transactions_7d_change_pct"] = round(
                 tx_7d_change,
                 2,
             )
+            metadata["transactions_7d_change_pct"] = _source_metadata(transactions)
 
         # --------------------------------------------------
         # VALIDATION
@@ -147,6 +175,7 @@ def get_onchain_data():
                 "error": "No usable on-chain data returned."
             }
 
+        data["_metadata"] = metadata
         return data
 
     except requests.RequestException as error:
