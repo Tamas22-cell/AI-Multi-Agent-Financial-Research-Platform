@@ -34,6 +34,7 @@ class StockAgent:
         nvda = stock_data.get("NVDA", {})
         aapl = stock_data.get("AAPL", {})
         msft = stock_data.get("MSFT", {})
+        googl = stock_data.get("GOOGL", {})
 
         spy_1d = float(
             spy.get("change_pct", 0.0)
@@ -77,6 +78,10 @@ class StockAgent:
 
         msft_7d = float(
             msft.get("change_7d_pct", 0.0)
+        )
+
+        googl_7d = float(
+            googl.get("change_7d_pct", 0.0)
         )
 
         # --------------------------------------------------
@@ -258,6 +263,14 @@ class StockAgent:
                 "Multiple mega-cap technology stocks are weakening"
             )
 
+        # Alphabet adds a small, independent mega-cap leadership signal.
+        if googl:
+            if googl_7d > 1.0:
+                score += 0.02
+            elif googl_7d < -1.0:
+                score -= 0.02
+                risks.append("Alphabet shows negative 7-day momentum")
+
         # --------------------------------------------------
         # QQQ VS SPY RELATIVE STRENGTH
         # --------------------------------------------------
@@ -356,6 +369,7 @@ class StockAgent:
             nvda,
             aapl,
             msft,
+            googl,
         ]:
             if asset:
                 available_assets += 1
@@ -383,7 +397,7 @@ class StockAgent:
             "summary": (
                 "US equity assessment based on broad "
                 "market indexes, technology leadership, "
-                "small-cap participation and relative "
+                "including Alphabet, small-cap participation and relative "
                 "strength across 1-day and 7-day horizons."
             ),
             "risks": risks,
