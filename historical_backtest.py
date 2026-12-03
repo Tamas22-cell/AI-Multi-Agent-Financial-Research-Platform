@@ -427,7 +427,7 @@ def run_backtest(period="2y"):
             "thresholds": "Uses the same SPY/BTC-USD movement thresholds as evaluation.py.",
             "overlap_warning": "Daily 7d and 30d forward windows overlap; samples are exploratory and not independent.",
             "gross_directional_return": "Bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x; excludes fees, slippage, funding, sizing, and portfolio constraints. Overlapping horizons are not an investable compounded return.",
-            "directional_accuracy": "Directional accuracy is calculated only for bullish/bearish signals; directional coverage is their share of all evaluated signals. Neutral-only agents have no directional accuracy value."
+            "directional_accuracy": "Directional accuracy is calculated only for bullish/bearish signals; directional coverage is their share of all evaluated signals. Neutral-only agents have no directional accuracy value.",
             "selection_bias": "Current ticker universe is replayed over historical data and may contain survivorship bias.",
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
