@@ -245,7 +245,9 @@ def _new_bucket():
         "correct": 0,
         "incorrect": 0,
         "directional_evaluated": 0,
+        "directional_scored": 0,
         "directional_correct": 0,
+        "thresholded_directional_correct": 0,
         "avg_score_sum": 0.0,
         "avg_confidence_sum": 0.0,
         "benchmark_return_sum": 0.0,
@@ -265,7 +267,9 @@ def _finish_bucket(bucket):
         "accuracy_pct": round(bucket["correct"] / evaluated * 100, 2) if evaluated else None,
         "directional_signal_count": bucket["directional_evaluated"],
         "directional_coverage_pct": round(bucket["directional_evaluated"] / evaluated * 100, 2) if evaluated else None,
-        "directional_accuracy_pct": round(bucket["directional_correct"] / bucket["directional_evaluated"] * 100, 2) if bucket["directional_evaluated"] else None,
+        "directional_scored_count": bucket["directional_scored"],
+        "directional_accuracy_pct": round(bucket["directional_correct"] / bucket["directional_scored"] * 100, 2) if bucket["directional_scored"] else None,
+        "thresholded_directional_accuracy_pct": round(bucket["thresholded_directional_correct"] / bucket["directional_evaluated"] * 100, 2) if bucket["directional_evaluated"] else None,
         "average_score": round(bucket["avg_score_sum"] / evaluated, 4) if evaluated else None,
         "average_confidence": round(bucket["avg_confidence_sum"] / evaluated, 4) if evaluated else None,
         "average_benchmark_return_pct": round(bucket["benchmark_return_sum"] / evaluated, 4) if evaluated else None,
@@ -380,7 +384,15 @@ def run_backtest(period="2y"):
                 bucket["incorrect"] += int(outcome == "incorrect")
                 if signal in {"bullish", "bearish"}:
                     bucket["directional_evaluated"] += 1
-                    bucket["directional_correct"] += int(outcome == "correct")
+                    bucket["thresholded_directional_correct"] += int(outcome == "correct")
+                    if market_return != 0:
+                        bucket["directional_scored"] += 1
+                        direction_correct = (
+                            signal == "bullish" and market_return > 0
+                        ) or (
+                            signal == "bearish" and market_return < 0
+                        )
+                        bucket["directional_correct"] += int(direction_correct)
                 bucket["avg_score_sum"] += sample["score"]
                 bucket["avg_confidence_sum"] += sample["confidence"]
                 bucket["benchmark_return_sum"] += market_return
@@ -427,7 +439,7 @@ def run_backtest(period="2y"):
             "thresholds": "Uses the same SPY/BTC-USD movement thresholds as evaluation.py.",
             "overlap_warning": "Daily 7d and 30d forward windows overlap; samples are exploratory and not independent.",
             "gross_directional_return": "Bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x; excludes fees, slippage, funding, sizing, and portfolio constraints. Overlapping horizons are not an investable compounded return.",
-            "directional_accuracy": "Directional accuracy is calculated only for bullish/bearish signals; directional coverage is their share of all evaluated signals. Neutral-only agents have no directional accuracy value.",
+            "directional_accuracy": "Directional sign accuracy compares bullish/bearish signals with the sign of the benchmark return and ignores exactly zero returns. Thresholded directional accuracy preserves the evaluation.py three-class thresholds. Directional coverage is the share of all evaluated signals that are bullish/bearish.",
             "selection_bias": "Current ticker universe is replayed over historical data and may contain survivorship bias.",
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
@@ -459,7 +471,8 @@ def main():
                 f"avg benchmark return={stats['average_benchmark_return_pct']}% · "
                 f"avg gross directional return={stats['average_gross_directional_return_pct']}% · "
                 f"directional coverage={stats['directional_coverage_pct']}% · "
-                f"directional accuracy={stats['directional_accuracy_pct']}%"
+                f"direction hit rate={stats['directional_accuracy_pct']}% · "
+                f"thresholded directional accuracy={stats['thresholded_directional_accuracy_pct']}%"
             )
     print(f"\nSaved: {OUTPUT_FILE}")
     print("Exploratory historical replay only; it does not change the live leaderboard.")
