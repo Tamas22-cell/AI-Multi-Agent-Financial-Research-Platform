@@ -9,13 +9,17 @@
   <style>
     :root{color-scheme:dark;--bg:#0b1020;--panel:#111a2e;--line:#25324a;--text:#edf3ff;--muted:#aab8cf;--accent:#69e0c2;--blue:#85a9ff}
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -10%,#20345a 0,transparent 46%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-    main{max-width:1080px;margin:auto;padding:64px 24px 48px}.eyebrow{color:var(--accent);font-size:.78rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+    main{max-width:1080px;margin:auto;padding:56px 24px 48px}.eyebrow{color:var(--accent);font-size:.78rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
     h1{max-width:800px;margin:16px 0;font-size:clamp(2.4rem,6vw,4.7rem);line-height:1.04;letter-spacing:-.045em}.lead{max-width:720px;color:var(--muted);font-size:1.15rem}
-    .status{display:inline-flex;align-items:center;gap:10px;margin:26px 0 42px;padding:10px 15px;border:1px solid var(--line);border-radius:999px;background:#111a2e;color:var(--muted);font-size:.9rem}.dot{width:9px;height:9px;border-radius:50%;background:#ffbf69}.dot.ok{background:var(--accent);box-shadow:0 0 14px #69e0c277}
-    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#131e34,#0e1628)}.card h2{margin:0 0 6px;font-size:1rem}.card p{margin:0;color:var(--muted);font-size:.9rem}
-    .section-title{margin:52px 0 16px;font-size:1.35rem}.note{margin-top:24px;padding:18px 20px;border-left:3px solid var(--blue);border-radius:8px;background:#111a2e;color:var(--muted)}
-    footer{margin-top:38px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:.85rem}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-    @media(max-width:720px){main{padding-top:40px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}footer{flex-direction:column}}
+    .status{display:inline-flex;align-items:center;gap:10px;margin:24px 0 34px;padding:10px 15px;border:1px solid var(--line);border-radius:999px;background:#111a2e;color:var(--muted);font-size:.9rem}.dot{width:9px;height:9px;border-radius:50%;background:#ffbf69}.dot.ok{background:var(--accent);box-shadow:0 0 14px #69e0c277}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#131e34,#0e1628)}.card h3{margin:0 0 6px;font-size:1rem}.card p{margin:0;color:var(--muted);font-size:.9rem}
+    .section-title{margin:40px 0 16px;font-size:1.35rem}.note{margin-top:24px;padding:18px 20px;border-left:3px solid var(--blue);border-radius:8px;background:#111a2e;color:var(--muted)}
+    .viewer{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#131e34,#0e1628)}
+    .upload-row{display:flex;align-items:center;flex-wrap:wrap;gap:14px}.file-label{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #47618c;border-radius:10px;background:#1a2a46;color:var(--text);font-weight:650;cursor:pointer}.file-label:hover{border-color:var(--accent)}input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}.file-name,.privacy{color:var(--muted);font-size:.88rem}.privacy{margin:12px 0 0}
+    .feedback{margin:14px 0 0;color:var(--muted);font-size:.92rem}.feedback.error{color:#ff9e9e}.report{margin-top:22px}.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}.metric{padding:14px;border:1px solid var(--line);border-radius:12px;background:#0d1526}.metric-label{color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.metric-value{margin-top:4px;font-size:1.1rem;font-weight:700;overflow-wrap:anywhere}
+    .report-meta{margin:0 0 18px;color:var(--muted);font-size:.86rem}.agent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.agent-card{padding:17px;border:1px solid var(--line);border-radius:13px;background:#0d1526}.agent-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.agent-name{font-weight:750;text-transform:uppercase;letter-spacing:.04em}.signal{padding:3px 9px;border-radius:999px;background:#26344c;color:#d7e4ff;font-size:.73rem;font-weight:750;text-transform:uppercase}.signal.bullish{background:#123d38;color:#8ef0d2}.signal.bearish{background:#482a36;color:#ffb1ba}.agent-summary{margin:10px 0;color:var(--muted);font-size:.9rem}.evidence{margin:10px 0 0;padding:0;list-style:none}.evidence li{padding:8px 0;border-top:1px solid #202c41;color:#c5d0e3;font-size:.82rem;overflow-wrap:anywhere}
+    footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:.85rem}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+    @media(max-width:760px){main{padding-top:38px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.grid,.agent-grid{grid-template-columns:1fr}footer{flex-direction:column}}
   </style>
 </head>
 <body>
@@ -25,31 +29,142 @@
     <p class="lead">Nine specialist agents assess markets independently. A central orchestrator combines their evidence, risk signals and confidence into a transparent research view.</p>
     <div class="status"><span class="dot" id="health-dot"></span><span id="health-text">Checking preview service…</span></div>
 
-    <h2 class="section-title">Nine specialist agents</h2>
-    <section class="grid" aria-label="Research agents">
-      <article class="card"><h2>Macro</h2><p>Rates, dollar strength and broad market conditions.</p></article>
-      <article class="card"><h2>Equities</h2><p>Index breadth, technology leaders and relative strength.</p></article>
-      <article class="card"><h2>Crypto</h2><p>Bitcoin, Ethereum and market participation.</p></article>
-      <article class="card"><h2>On-chain</h2><p>Network activity and blockchain-native evidence.</p></article>
-      <article class="card"><h2>Derivatives</h2><p>Funding, open interest and positioning pressure.</p></article>
-      <article class="card"><h2>Technical</h2><p>Momentum, trend structure and technical indicators.</p></article>
-      <article class="card"><h2>Financial news</h2><p>Headline sentiment and event concentration.</p></article>
-      <article class="card"><h2>Geopolitical</h2><p>Conflict, sanctions, energy and policy risks.</p></article>
-      <article class="card"><h2>Portfolio risk</h2><p>Volatility, correlation and drawdown conditions.</p></article>
+    <h2 class="section-title">Open the latest research report</h2>
+    <section class="viewer" aria-label="Local research report viewer">
+      <div class="upload-row">
+        <label class="file-label" for="report-file">Choose report JSON</label>
+        <input id="report-file" type="file" accept=".json,application/json">
+        <span class="file-name" id="file-name">No report selected</span>
+      </div>
+      <p class="privacy">The file is read in this browser only. It is not uploaded to Vercel or sent to a server.</p>
+      <p class="feedback" id="feedback" aria-live="polite">Choose <code>reports/output/latest_market_report.json</code> from your project folder.</p>
+      <div class="report" id="report" hidden></div>
     </section>
 
-    <div class="note"><strong>Current preview scope:</strong> this page and its read-only health endpoint are deployed on Vercel. The research engine still runs from the Python CLI; web-triggered research and trading are not enabled.</div>
+    <h2 class="section-title">Nine specialist agents</h2>
+    <section class="grid" aria-label="Research agents">
+      <article class="card"><h3>Macro</h3><p>Rates, dollar strength and broad market conditions.</p></article>
+      <article class="card"><h3>Equities</h3><p>Index breadth, technology leaders and relative strength.</p></article>
+      <article class="card"><h3>Crypto</h3><p>Bitcoin, Ethereum and market participation.</p></article>
+      <article class="card"><h3>On-chain</h3><p>Network activity and blockchain-native evidence.</p></article>
+      <article class="card"><h3>Derivatives</h3><p>Funding, open interest and positioning pressure.</p></article>
+      <article class="card"><h3>Technical</h3><p>Momentum, trend structure and technical indicators.</p></article>
+      <article class="card"><h3>Financial news</h3><p>Headline sentiment and event concentration.</p></article>
+      <article class="card"><h3>Geopolitical</h3><p>Conflict, sanctions, energy and policy risks.</p></article>
+      <article class="card"><h3>Portfolio risk</h3><p>Volatility, correlation and drawdown conditions.</p></article>
+    </section>
+
+    <div class="note"><strong>Current preview scope:</strong> the page displays a report you select from your local project. The research engine still runs from the Python CLI; web-triggered research and trading are not enabled.</div>
     <footer><span>Signals are experimental research, not investment advice.</span><a href="https://github.com/Tamas22-cell/AI-Multi-Agent-Financial-Research-Platform">View source on GitHub ↗</a></footer>
   </main>
   <script>
-    fetch('/api').then(response => {
-      if (!response.ok) throw new Error('Health check failed');
+    const fileInput = document.getElementById("report-file");
+    const feedback = document.getElementById("feedback");
+    const reportRoot = document.getElementById("report");
+    const fileName = document.getElementById("file-name");
+
+    function addText(parent, tag, className, value) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      element.textContent = value == null ? "—" : String(value);
+      parent.appendChild(element);
+      return element;
+    }
+
+    function metric(parent, label, value) {
+      const card = document.createElement("div");
+      card.className = "metric";
+      addText(card, "div", "metric-label", label);
+      addText(card, "div", "metric-value", value);
+      parent.appendChild(card);
+    }
+
+    function formatNumber(value, digits = 2) {
+      const number = Number(value);
+      return Number.isFinite(number) ? number.toFixed(digits) : "—";
+    }
+
+    function renderReport(payload) {
+      const report = payload && payload.report ? payload.report : payload;
+      if (!report || !Array.isArray(report.agents)) {
+        throw new Error("The selected JSON does not contain a report with an agents list.");
+      }
+
+      reportRoot.replaceChildren();
+      reportRoot.hidden = false;
+      const metrics = document.createElement("div");
+      metrics.className = "metrics";
+      metric(metrics, "Decision", report.decision || report.final_decision);
+      metric(metrics, "Market regime", report.market_regime);
+      metric(metrics, "Market score", formatNumber(report.market_score));
+      metric(metrics, "Avg. confidence", formatNumber(report.average_confidence));
+      metric(metrics, "Consensus", report.consensus_strength == null ? "—" : formatNumber(report.consensus_strength, 1) + "%");
+      reportRoot.appendChild(metrics);
+
+      const generatedAt = payload.generated_at || report.generated_at || "timestamp not included";
+      addText(reportRoot, "p", "report-meta", "Generated: " + generatedAt + " · Agents: " + report.agents.length);
+
+      const agentGrid = document.createElement("div");
+      agentGrid.className = "agent-grid";
+      for (const agent of report.agents) {
+        const card = document.createElement("article");
+        card.className = "agent-card";
+        const head = document.createElement("div");
+        head.className = "agent-head";
+        addText(head, "span", "agent-name", agent.agent || "Agent");
+        const signal = String(agent.signal || "neutral").toLowerCase();
+        addText(head, "span", "signal " + (["bullish", "bearish"].includes(signal) ? signal : ""), signal);
+        card.appendChild(head);
+        addText(card, "p", "agent-summary", agent.summary || "No summary in this report.");
+
+        const evidenceList = document.createElement("ul");
+        evidenceList.className = "evidence";
+        const evidence = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? Object.entries(agent.evidence) : [];
+        let rows = 0;
+        for (const [symbol, details] of evidence) {
+          if (!details || typeof details !== "object" || Array.isArray(details)) continue;
+          const source = details.source || "source not recorded";
+          const asOf = details.as_of || details.timestamp || "timestamp not recorded";
+          const price = details.price == null ? "" : " · price " + formatNumber(details.price, 4);
+          const change = details.change_pct == null ? "" : " · 1D " + formatNumber(details.change_pct) + "%";
+          const row = document.createElement("li");
+          row.textContent = symbol + " · " + source + " · " + asOf + price + change;
+          evidenceList.appendChild(row);
+          rows += 1;
+          if (rows >= 8) break;
+        }
+        if (rows === 0) addText(evidenceList, "li", "", "No per-asset source timestamps in this report.");
+        card.appendChild(evidenceList);
+        agentGrid.appendChild(card);
+      }
+      reportRoot.appendChild(agentGrid);
+    }
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      fileName.textContent = file.name;
+      feedback.className = "feedback";
+      feedback.textContent = "Reading report locally…";
+      reportRoot.hidden = true;
+      try {
+        const payload = JSON.parse(await file.text());
+        renderReport(payload);
+        feedback.textContent = "Report loaded locally. No file was uploaded.";
+      } catch (error) {
+        feedback.className = "feedback error";
+        feedback.textContent = error instanceof Error ? error.message : "Could not read this report.";
+      }
+    });
+
+    fetch("/api").then(response => {
+      if (!response.ok) throw new Error("Health check failed");
       return response.json();
     }).then(data => {
-      document.getElementById('health-dot').classList.add('ok');
-      document.getElementById('health-text').textContent = 'Preview service online · ' + data.agents + ' agents · research-only';
+      document.getElementById("health-dot").classList.add("ok");
+      document.getElementById("health-text").textContent = "Preview service online · " + data.agents + " agents · research-only";
     }).catch(() => {
-      document.getElementById('health-text').textContent = 'Preview page loaded · health endpoint unavailable';
+      document.getElementById("health-text").textContent = "Preview page loaded · health endpoint unavailable";
     });
   </script>
 </body>
