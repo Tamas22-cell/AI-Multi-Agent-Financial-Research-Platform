@@ -218,7 +218,7 @@ def _build_risk_data(histories, signal_date):
             columns[symbol] = close
     if len(columns) < 2:
         return {}
-    prices = pd.concat(columns, axis=1)
+    prices = pd.concat(columns, axis=1, sort=True)
     prices.columns = list(columns)
     return get_risk_data(prices=prices)
 
