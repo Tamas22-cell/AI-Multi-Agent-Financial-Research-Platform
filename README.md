@@ -169,6 +169,7 @@ The Stock Agent evaluates:
 - QQQ
 - DIA
 - IWM
+- GOOGL (Alphabet)
 - NVDA
 - AAPL
 - MSFT
@@ -630,10 +631,17 @@ The final research output includes agent-level validation and detailed crypto de
 
 The current platform uses data from sources including:
 
-- Yahoo Finance / yfinance
+- Twelve Data (optional, for BTC, ETH, GOOGL, NVDA and AAPL when configured)
+- Yahoo Finance / yfinance (default and fallback)
 - Binance Futures
 - Blockchain.com
 - Google News RSS
+
+### Optional Twelve Data configuration
+
+Set `TWELVE_DATA_API_KEY` in the environment where `main.py` runs. The key is read by the backend data collector and must not be committed to Git or placed in frontend configuration. With no key, existing Yahoo Finance collection continues unchanged. If a Twelve Data request fails, the affected asset falls back to Yahoo Finance and the source is included in the evidence.
+
+The Basic plan is for personal or internal use. Confirm the provider's data license before displaying or redistributing quotes in a public or commercial product.
 
 The architecture is modular, allowing additional providers and alternative datasets to be integrated later.
 
