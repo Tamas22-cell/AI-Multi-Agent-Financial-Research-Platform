@@ -247,6 +247,7 @@ def _new_bucket():
         "avg_score_sum": 0.0,
         "avg_confidence_sum": 0.0,
         "benchmark_return_sum": 0.0,
+        "gross_directional_return_sum": 0.0,
         "bullish_signals": 0,
         "neutral_signals": 0,
         "bearish_signals": 0,
@@ -263,6 +264,7 @@ def _finish_bucket(bucket):
         "average_score": round(bucket["avg_score_sum"] / evaluated, 4) if evaluated else None,
         "average_confidence": round(bucket["avg_confidence_sum"] / evaluated, 4) if evaluated else None,
         "average_benchmark_return_pct": round(bucket["benchmark_return_sum"] / evaluated, 4) if evaluated else None,
+        "average_gross_directional_return_pct": round(bucket["gross_directional_return_sum"] / evaluated, 4) if evaluated else None,
         "signals": {
             "bullish": bucket["bullish_signals"],
             "neutral": bucket["neutral_signals"],
@@ -356,8 +358,11 @@ def run_backtest(period="2y"):
                 )
                 outcome = evaluator._classify_agent_outcome(signal, market_move)
 
+                position = {"bullish": 1.0, "neutral": 0.0, "bearish": -1.0}[signal]
+                gross_directional_return = market_return * position
                 sample["horizons"][horizon] = {
                     "target_date": target_date.isoformat(),
+                    "gross_directional_return_pct": round(gross_directional_return, 4),
                     "future_date": future_date.isoformat(),
                     "benchmark_return_pct": round(market_return, 4),
                     "market_move": market_move,
@@ -371,6 +376,7 @@ def run_backtest(period="2y"):
                 bucket["avg_score_sum"] += sample["score"]
                 bucket["avg_confidence_sum"] += sample["confidence"]
                 bucket["benchmark_return_sum"] += market_return
+                bucket["gross_directional_return_sum"] += gross_directional_return
                 bucket[f"{signal}_signals"] += 1
 
             samples.append(sample)
@@ -412,6 +418,7 @@ def run_backtest(period="2y"):
             "walk_forward": "Each signal uses data dated on or before signal_date; outcomes use later benchmark closes.",
             "thresholds": "Uses the same SPY/BTC-USD movement thresholds as evaluation.py.",
             "overlap_warning": "Daily 7d and 30d forward windows overlap; samples are exploratory and not independent.",
+            "gross_directional_return": "Bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x; excludes fees, slippage, funding, sizing, and portfolio constraints. Overlapping horizons are not an investable compounded return.",
             "selection_bias": "Current ticker universe is replayed over historical data and may contain survivorship bias.",
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
@@ -440,7 +447,8 @@ def main():
             print(
                 f"  {horizon.upper():3} · n={stats['evaluated']} · "
                 f"accuracy={stats['accuracy_pct']}% · "
-                f"avg benchmark return={stats['average_benchmark_return_pct']}%"
+                f"avg benchmark return={stats['average_benchmark_return_pct']}% · "
+                f"avg gross directional return={stats['average_gross_directional_return_pct']}%"
             )
     print(f"\nSaved: {OUTPUT_FILE}")
     print("Exploratory historical replay only; it does not change the live leaderboard.")
