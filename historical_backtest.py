@@ -1,0 +1,450 @@
+"""Historical walk-forward replay for agents with reproducible price-based inputs.
+
+This is an exploratory research tool. It does not create live signal-history records
+and does not backfill headline or derivatives agents with fabricated observations.
+"""
+
+import argparse
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+import yfinance as yf
+
+from agents.crypto_agent import CryptoAgent
+from agents.macro_agent import MacroAgent
+from agents.risk_agent import RiskAgent
+from agents.stock_agent import StockAgent
+from agents.technical_agent import TechnicalAgent
+from data.risk_data import get_risk_data
+from data.technical_data import get_technical_data
+from evaluation import SignalEvaluator
+
+
+OUTPUT_FILE = Path("reports/output/historical_backtest.json")
+SOURCE_NAME = "Yahoo Finance historical replay"
+PRICE_SYMBOLS = {
+    "DX-Y.NYB",
+    "^TNX",
+    "^GSPC",
+    "^IXIC",
+    "SPY",
+    "QQQ",
+    "DIA",
+    "IWM",
+    "GOOGL",
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD",
+}
+AGENT_BENCHMARKS = {
+    "macro": "SPY",
+    "stock": "SPY",
+    "crypto": "BTC-USD",
+    "technical": "SPY",
+    "risk": "SPY",
+}
+
+
+def _safe_json(value):
+    if isinstance(value, float):
+        return value if pd.notna(value) else None
+    if isinstance(value, dict):
+        return {key: _safe_json(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_safe_json(item) for item in value]
+    return value
+
+
+def _index_date(value):
+    timestamp = pd.Timestamp(value)
+    if timestamp.tzinfo is not None:
+        timestamp = timestamp.tz_localize(None)
+    return timestamp.date()
+
+
+def _history_as_of(history, target_date):
+    if history is None or history.empty:
+        return history
+    mask = [_index_date(value) <= target_date for value in history.index]
+    return history.loc[mask]
+
+
+def _close_series(history):
+    if history is None or history.empty or "Close" not in history:
+        return pd.Series(dtype=float)
+    return history["Close"].dropna()
+
+
+def _price_on_or_before(series, target_date):
+    if series is None or series.empty:
+        return None
+    eligible = [
+        position
+        for position, index_value in enumerate(series.index)
+        if _index_date(index_value) <= target_date
+    ]
+    return float(series.iloc[eligible[-1]]) if eligible else None
+
+
+def _price_on_or_after(series, target_date):
+    if series is None or series.empty:
+        return None
+    for index_value, value in series.items():
+        if _index_date(index_value) >= target_date:
+            return float(value), _index_date(index_value)
+    return None
+
+
+def _change(latest, previous):
+    if previous is None or previous == 0:
+        return 0.0
+    return ((latest - previous) / previous) * 100
+
+
+def _market_data(history, name):
+    close = _close_series(history)
+    if len(close) < 8:
+        return None
+
+    latest = float(close.iloc[-1])
+    as_of = _index_date(close.index[-1]).isoformat()
+    return {
+        "price": latest,
+        "change_pct": _change(latest, float(close.iloc[-2])),
+        "change_7d_pct": _change(latest, float(close.iloc[-8])),
+        "source": SOURCE_NAME,
+        "as_of": as_of,
+    }
+
+
+def _build_macro_data(histories, signal_date):
+    symbols = {
+        "DXY": "DX-Y.NYB",
+        "US10Y": "^TNX",
+        "SP500": "^GSPC",
+        "NASDAQ": "^IXIC",
+    }
+    output = {}
+    for name, ticker in symbols.items():
+        point = _market_data(_history_as_of(histories.get(ticker), signal_date), name)
+        if point:
+            point["price"] = round(point["price"], 4)
+            point["change_pct"] = round(point["change_pct"], 2)
+            point["change_7d_pct"] = round(point["change_7d_pct"], 2)
+            output[name] = point
+    return output
+
+
+def _build_stock_data(histories, signal_date):
+    symbols = {
+        "SPY": "SPY",
+        "QQQ": "QQQ",
+        "DIA": "DIA",
+        "IWM": "IWM",
+        "GOOGL": "GOOGL",
+        "NVDA": "NVDA",
+        "AAPL": "AAPL",
+        "MSFT": "MSFT",
+    }
+    output = {}
+    for name, ticker in symbols.items():
+        point = _market_data(_history_as_of(histories.get(ticker), signal_date), name)
+        if point:
+            output[name] = {
+                **point,
+                "price": round(point["price"], 2),
+                "change_pct": round(point["change_pct"], 2),
+                "change_7d_pct": round(point["change_7d_pct"], 2),
+            }
+    return output
+
+
+def _build_crypto_data(histories, signal_date):
+    symbols = {
+        "BTC": "BTC-USD",
+        "ETH": "ETH-USD",
+        "SOL": "SOL-USD",
+    }
+    output = {}
+    for name, ticker in symbols.items():
+        history = _history_as_of(histories.get(ticker), signal_date)
+        close = _close_series(history)
+        if len(close) < 2:
+            continue
+
+        latest = float(close.iloc[-1])
+        close_7d = float(close.iloc[-8]) if len(close) >= 8 else latest
+        volumes = (
+            history["Volume"].fillna(0).astype(float)
+            if history is not None and "Volume" in history
+            else pd.Series([0.0] * len(close), index=close.index)
+        )
+        volume_window = volumes.iloc[-7:]
+        average_volume = float(volume_window.mean()) if len(volume_window) else 0.0
+        latest_volume = float(volumes.iloc[-1]) if len(volumes) else 0.0
+
+        output[name] = {
+            "price": round(latest, 2),
+            "change_pct": round(_change(latest, float(close.iloc[-2])), 2),
+            "change_7d_pct": round(_change(latest, close_7d), 2),
+            "latest_volume": round(latest_volume, 2),
+            "avg_volume_7d": round(average_volume, 2),
+            "volume_ratio": round(latest_volume / average_volume, 2) if average_volume > 0 else 1.0,
+            "source": SOURCE_NAME,
+            "as_of": _index_date(close.index[-1]).isoformat(),
+        }
+
+    if "BTC" in output and "ETH" in output:
+        output["RELATIVE_STRENGTH"] = {
+            "btc_vs_eth_7d": round(
+                output["BTC"]["change_7d_pct"] - output["ETH"]["change_7d_pct"],
+                2,
+            )
+        }
+    return output
+
+
+def _build_risk_data(histories, signal_date):
+    columns = {}
+    for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
+        history = _history_as_of(histories.get(symbol), signal_date)
+        close = _close_series(history).tail(64)
+        if not close.empty:
+            columns[symbol] = close
+    if len(columns) < 2:
+        return {}
+    prices = pd.concat(columns, axis=1)
+    prices.columns = list(columns)
+    return get_risk_data(prices=prices)
+
+
+def _download_histories(period):
+    histories = {}
+    for symbol in sorted(PRICE_SYMBOLS):
+        try:
+            frame = yf.Ticker(symbol).history(
+                period=period,
+                interval="1d",
+                auto_adjust=True,
+            )
+            if frame is not None and not frame.empty and "Close" in frame:
+                histories[symbol] = frame.dropna(subset=["Close"]).copy()
+        except Exception:
+            continue
+    return histories
+
+
+def _new_bucket():
+    return {
+        "evaluated": 0,
+        "correct": 0,
+        "incorrect": 0,
+        "avg_score_sum": 0.0,
+        "avg_confidence_sum": 0.0,
+        "benchmark_return_sum": 0.0,
+        "bullish_signals": 0,
+        "neutral_signals": 0,
+        "bearish_signals": 0,
+    }
+
+
+def _finish_bucket(bucket):
+    evaluated = bucket["evaluated"]
+    return {
+        "evaluated": evaluated,
+        "correct": bucket["correct"],
+        "incorrect": bucket["incorrect"],
+        "accuracy_pct": round(bucket["correct"] / evaluated * 100, 2) if evaluated else None,
+        "average_score": round(bucket["avg_score_sum"] / evaluated, 4) if evaluated else None,
+        "average_confidence": round(bucket["avg_confidence_sum"] / evaluated, 4) if evaluated else None,
+        "average_benchmark_return_pct": round(bucket["benchmark_return_sum"] / evaluated, 4) if evaluated else None,
+        "signals": {
+            "bullish": bucket["bullish_signals"],
+            "neutral": bucket["neutral_signals"],
+            "bearish": bucket["bearish_signals"],
+        },
+    }
+
+
+def run_backtest(period="2y"):
+    histories = _download_histories(period)
+    spy_close = _close_series(histories.get("SPY"))
+    if len(spy_close) < 100:
+        raise RuntimeError("Not enough SPY history was downloaded to warm up the agents.")
+
+    agent_instances = {
+        "macro": MacroAgent(),
+        "stock": StockAgent(),
+        "crypto": CryptoAgent(),
+        "technical": TechnicalAgent(),
+        "risk": RiskAgent(),
+    }
+    evaluator = SignalEvaluator()
+    horizon_days = evaluator.horizons
+    history_dates = [_index_date(value) for value in spy_close.index]
+    first_signal_index = 65
+    last_signal_date = history_dates[-1] - timedelta(days=max(horizon_days.values()))
+    signal_dates = [
+        date
+        for date in history_dates[first_signal_index:]
+        if date <= last_signal_date
+    ]
+    if not signal_dates:
+        raise RuntimeError("The downloaded history has no dates with complete forward horizons.")
+
+    buckets = {
+        agent: {horizon: _new_bucket() for horizon in horizon_days}
+        for agent in agent_instances
+    }
+    samples = []
+
+    for signal_date in signal_dates:
+        views = {
+            symbol: _history_as_of(history, signal_date)
+            for symbol, history in histories.items()
+        }
+        inputs = {
+            "macro": _build_macro_data(views, signal_date),
+            "stock": _build_stock_data(views, signal_date),
+            "crypto": _build_crypto_data(views, signal_date),
+            "technical": get_technical_data(
+                ticker="BTC-USD",
+                history=views.get("BTC-USD", pd.DataFrame()).tail(130),
+            ),
+            "risk": _build_risk_data(views, signal_date),
+        }
+
+        for agent_name, agent in agent_instances.items():
+            agent_result = agent.analyze(inputs[agent_name])
+            signal = str(agent_result.get("signal", "neutral")).lower()
+            if signal not in {"bullish", "neutral", "bearish"}:
+                continue
+
+            benchmark = AGENT_BENCHMARKS[agent_name]
+            benchmark_close = _close_series(histories.get(benchmark))
+            start_price = _price_on_or_before(benchmark_close, signal_date)
+            if start_price is None or start_price <= 0:
+                continue
+
+            sample = {
+                "signal_date": signal_date.isoformat(),
+                "agent": agent_name,
+                "benchmark": benchmark,
+                "signal": signal,
+                "score": float(agent_result.get("score", 0.5)),
+                "confidence": float(agent_result.get("confidence", 0.0)),
+                "horizons": {},
+            }
+
+            for horizon, days_forward in horizon_days.items():
+                target_date = signal_date + timedelta(days=days_forward)
+                future = _price_on_or_after(benchmark_close, target_date)
+                if future is None:
+                    continue
+
+                future_price, future_date = future
+                market_return = ((future_price - start_price) / start_price) * 100
+                market_move = evaluator._classify_market_move(
+                    benchmark,
+                    horizon,
+                    market_return,
+                )
+                outcome = evaluator._classify_agent_outcome(signal, market_move)
+
+                sample["horizons"][horizon] = {
+                    "target_date": target_date.isoformat(),
+                    "future_date": future_date.isoformat(),
+                    "benchmark_return_pct": round(market_return, 4),
+                    "market_move": market_move,
+                    "outcome": outcome,
+                }
+
+                bucket = buckets[agent_name][horizon]
+                bucket["evaluated"] += 1
+                bucket["correct"] += int(outcome == "correct")
+                bucket["incorrect"] += int(outcome == "incorrect")
+                bucket["avg_score_sum"] += sample["score"]
+                bucket["avg_confidence_sum"] += sample["confidence"]
+                bucket["benchmark_return_sum"] += market_return
+                bucket[f"{signal}_signals"] += 1
+
+            samples.append(sample)
+
+    agent_results = {}
+    for agent_name, horizons in buckets.items():
+        finished = {horizon: _finish_bucket(bucket) for horizon, bucket in horizons.items()}
+        available = [
+            (evaluator.horizon_weights[horizon], result["accuracy_pct"])
+            for horizon, result in finished.items()
+            if result["accuracy_pct"] is not None
+        ]
+        weight_total = sum(weight for weight, _ in available)
+        weighted_accuracy = (
+            sum(weight * accuracy for weight, accuracy in available) / weight_total
+            if weight_total
+            else None
+        )
+        agent_results[agent_name] = {
+            "benchmark": AGENT_BENCHMARKS[agent_name],
+            "weighted_accuracy_pct": round(weighted_accuracy, 2) if weighted_accuracy is not None else None,
+            "horizons": finished,
+        }
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "status": "exploratory_historical_backtest",
+        "period_requested": period,
+        "source": SOURCE_NAME,
+        "signal_dates": len(signal_dates),
+        "agents_included": list(agent_instances),
+        "agents_excluded": {
+            "onchain": "Historical on-chain replay adapter is not implemented.",
+            "derivatives": "Historical funding/open-interest replay adapter is not implemented.",
+            "news": "Historical headline archive is not available in the current data pipeline.",
+            "geopolitical": "Historical headline archive is not available in the current data pipeline.",
+        },
+        "methodology": {
+            "walk_forward": "Each signal uses data dated on or before signal_date; outcomes use later benchmark closes.",
+            "thresholds": "Uses the same SPY/BTC-USD movement thresholds as evaluation.py.",
+            "overlap_warning": "Daily 7d and 30d forward windows overlap; samples are exploratory and not independent.",
+            "selection_bias": "Current ticker universe is replayed over historical data and may contain survivorship bias.",
+            "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
+        },
+        "agents": agent_results,
+        "samples": samples,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run historical walk-forward replay for price-based agents.")
+    parser.add_argument("--period", default="2y", help="Yahoo Finance history period, for example 1y or 2y.")
+    args = parser.parse_args()
+
+    result = run_backtest(period=args.period)
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_FILE.write_text(
+        json.dumps(_safe_json(result), indent=2, ensure_ascii=False, allow_nan=False),
+        encoding="utf-8",
+    )
+
+    print("HISTORICAL WALK-FORWARD BACKTEST")
+    print(f"Period: {result['period_requested']} · signal dates: {result['signal_dates']}")
+    for agent_name, agent_result in result["agents"].items():
+        print(f"\n{agent_name.upper()} | benchmark={agent_result['benchmark']} | weighted accuracy={agent_result['weighted_accuracy_pct']}")
+        for horizon, stats in agent_result["horizons"].items():
+            print(
+                f"  {horizon.upper():3} · n={stats['evaluated']} · "
+                f"accuracy={stats['accuracy_pct']}% · "
+                f"avg return={stats['average_benchmark_return_pct']}%"
+            )
+    print(f"\nSaved: {OUTPUT_FILE}")
+    print("Exploratory historical replay only; it does not change the live leaderboard.")
+
+
+if __name__ == "__main__":
+    main()

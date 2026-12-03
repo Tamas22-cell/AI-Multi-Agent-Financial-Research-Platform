@@ -810,3 +810,24 @@ Market signals and historical evaluation do not guarantee future performance.
 Independent project focused on:
 
 **Artificial Intelligence • Multi-Agent Systems • Financial Research • Crypto Market Intelligence • Python • Quantitative Analysis**
+
+
+---
+
+# Historical Walk-Forward Backtest
+
+Run the exploratory historical replay for price-based agents:
+
+```powershell
+python historical_backtest.py
+```
+
+The optional period can be set explicitly, for example:
+
+```powershell
+python historical_backtest.py --period 2y
+```
+
+The replay uses historical Yahoo Finance data and the existing Macro, Stock, Crypto, Technical, and Risk agent rules. At each historical signal date, it builds inputs only from data available on or before that date, then evaluates later SPY or BTC-USD closes using the same movement thresholds and horizons as the live evaluator.
+
+Results are written to `reports/output/historical_backtest.json`. This is a separate exploratory analysis: it does not change `signal_history.json` or the live leaderboard. Daily 7-day and 30-day windows overlap, so observations are not statistically independent. The current ticker set also creates survivorship bias. On-chain, derivatives, financial news, and geopolitical agents are excluded until their historical inputs can be replayed from reliable archives.

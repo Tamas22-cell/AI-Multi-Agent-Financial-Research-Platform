@@ -2,8 +2,8 @@ from data.technical_data import get_technical_data
 
 
 class TechnicalAgent:
-    def analyze(self):
-        technical_data = get_technical_data()
+    def analyze(self, data=None):
+        technical_data = get_technical_data() if data is None else data
 
         if (
             not technical_data

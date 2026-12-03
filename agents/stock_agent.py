@@ -2,8 +2,8 @@ from data.stock_data import get_stock_data
 
 
 class StockAgent:
-    def analyze(self):
-        stock_data = get_stock_data()
+    def analyze(self, data=None):
+        stock_data = get_stock_data() if data is None else data
 
         if (
             not stock_data
