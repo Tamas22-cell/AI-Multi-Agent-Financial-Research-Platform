@@ -1,6 +1,18 @@
 import json
+import math
 from datetime import datetime
 from pathlib import Path
+
+
+def _json_safe(value):
+    """Replace non-finite floats so generated reports remain valid JSON."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 class ReportGenerator:
@@ -422,10 +434,11 @@ class ReportGenerator:
             encoding="utf-8"
         ) as file:
             json.dump(
-                report_payload,
+                _json_safe(report_payload),
                 file,
                 indent=4,
                 ensure_ascii=False,
+                allow_nan=False,
                 default=str,
             )
 
