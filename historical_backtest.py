@@ -439,16 +439,56 @@ def _future_risk_target(histories, signal_date, horizon_days):
 
 
 def _risk_horizon_summary(records):
-    rows = [x for x in records if x["target"] is not None]
+    rows = [item for item in records if item["target"] is not None]
     if not rows:
-        return {"evaluated": 0, "accuracy_pct": None, "high_risk_count": 0}
-    predicted = [x["prediction"] == "high" for x in rows]
-    actual = [x["target"]["high_risk"] for x in rows]
+        return {
+            "evaluated": 0,
+            "accuracy_pct": None,
+            "baseline_accuracy_pct": None,
+            "balanced_accuracy_pct": None,
+            "high_risk_count": 0,
+        }
+
+    predicted = [item["prediction"] == "high" for item in rows]
+    actual = [item["target"]["high_risk"] for item in rows]
     tp = sum(p and a for p, a in zip(predicted, actual))
     fp = sum(p and not a for p, a in zip(predicted, actual))
     fn = sum(not p and a for p, a in zip(predicted, actual))
     tn = len(rows) - tp - fp - fn
-    return {"evaluated": len(rows), "accuracy_pct": round((tp + tn) / len(rows) * 100, 2), "high_risk_count": sum(actual), "predicted_high_risk_count": sum(predicted), "precision_pct": round(tp / (tp + fp) * 100, 2) if tp + fp else None, "recall_pct": round(tp / (tp + fn) * 100, 2) if tp + fn else None, "confusion_matrix": {"true_positive": tp, "false_positive": fp, "true_negative": tn, "false_negative": fn}, "label": rows[0]["target"].get("target_rule", "Forward cross-asset realized risk threshold.")}
+
+    high_risk_count = sum(actual)
+    low_risk_count = len(actual) - high_risk_count
+    sensitivity = tp / high_risk_count if high_risk_count else None
+    specificity = tn / low_risk_count if low_risk_count else None
+    balanced_accuracy = (
+        round((sensitivity + specificity) / 2 * 100, 2)
+        if sensitivity is not None and specificity is not None
+        else None
+    )
+    baseline_accuracy = max(high_risk_count, low_risk_count) / len(rows) * 100
+
+    return {
+        "evaluated": len(rows),
+        "accuracy_pct": round((tp + tn) / len(rows) * 100, 2),
+        "majority_class_baseline_accuracy_pct": round(baseline_accuracy, 2),
+        "balanced_accuracy_pct": balanced_accuracy,
+        "high_risk_count": high_risk_count,
+        "high_risk_rate_pct": round(high_risk_count / len(rows) * 100, 2),
+        "predicted_high_risk_count": sum(predicted),
+        "precision_pct": round(tp / (tp + fp) * 100, 2) if tp + fp else None,
+        "recall_pct": round(sensitivity * 100, 2) if sensitivity is not None else None,
+        "specificity_pct": round(specificity * 100, 2) if specificity is not None else None,
+        "confusion_matrix": {
+            "true_positive": tp,
+            "false_positive": fp,
+            "true_negative": tn,
+            "false_negative": fn,
+        },
+        "label": rows[0]["target"].get(
+            "target_rule",
+            "Forward cross-asset realized risk threshold.",
+        ),
+    }
 
 def run_backtest(period="2y", cost_bps_per_side=0.0):
     if cost_bps_per_side < 0:
@@ -690,7 +730,7 @@ def main():
             )
     print("\nRISK AGENT | forward risk-state classification")
     for horizon, stats in result["risk_agent"]["horizons"].items():
-        print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · high-risk targets={stats['high_risk_count']}")
+        print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · baseline={stats.get('majority_class_baseline_accuracy_pct')}% · balanced={stats.get('balanced_accuracy_pct')}% · high-risk targets={stats['high_risk_count']}")
     print(f"\nSaved: {OUTPUT_FILE}")
     print("Exploratory historical replay only; it does not change the live leaderboard.")
 
