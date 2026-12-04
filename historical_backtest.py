@@ -15,12 +15,15 @@ import yfinance as yf
 from agents.crypto_agent import CryptoAgent
 from agents.derivatives_agent import DerivativesAgent
 from agents.macro_agent import MacroAgent
+from agents.news_agent import NewsAgent
+from agents.geopolitical_agent import GeopoliticalAgent
 from agents.onchain_agent import OnChainAgent
 from agents.risk_agent import RiskAgent
 from agents.stock_agent import StockAgent
 from agents.technical_agent import TechnicalAgent
 from data.technical_data import get_technical_data
 from data.onchain_data import get_historical_onchain_data
+from data.historical_headlines import fetch_historical_headlines, headlines_as_of
 from data.historical_derivatives import build_historical_derivatives_snapshot, fetch_historical_derivatives
 from evaluation import SignalEvaluator
 
@@ -560,6 +563,14 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         for date in history_dates[first_signal_index:]
         if date <= last_signal_date
     ]
+
+    historical_headlines = fetch_historical_headlines(history_dates[first_signal_index], history_dates[-1])
+    news_agent = NewsAgent()
+    geopolitical_agent = GeopoliticalAgent()
+    headline_agents = {"news": news_agent, "geopolitical": geopolitical_agent}
+    headline_buckets = {name: {h: _new_bucket() for h in horizon_days} for name in headline_agents}
+    headline_samples = {name: [] for name in headline_agents}
+    headline_signal_dates = {name: set() for name in headline_agents}
     if not signal_dates:
         raise RuntimeError("The downloaded history has no dates with complete forward horizons.")
 
@@ -690,6 +701,53 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             samples.append(sample)
 
     btc_close = _close_series(histories.get("BTC-USD"))
+
+    for signal_date in history_dates[first_signal_index:]:
+        for agent_name, agent in headline_agents.items():
+            headline_data = headlines_as_of(historical_headlines, agent_name, signal_date)
+            if not headline_data:
+                continue
+            result = agent.analyze(headline_data)
+            signal = str(result.get("signal", "neutral")).lower()
+            if signal not in {"bullish", "neutral", "bearish"}:
+                continue
+            headline_signal_dates[agent_name].add(signal_date.isoformat())
+            score = float(result.get("score", 0.5))
+            confidence = float(result.get("confidence", 0.0))
+            for horizon, days_forward in horizon_days.items():
+                future = _price_on_or_after(btc_close, signal_date + timedelta(days=days_forward))
+                start_price = _price_on_or_before(btc_close, signal_date)
+                if future is None or start_price is None or start_price <= 0:
+                    continue
+                market_return = (future[0] / start_price - 1) * 100
+                market_move = evaluator._classify_market_move("BTC-USD", horizon, market_return)
+                outcome = evaluator._classify_agent_outcome(signal, market_move)
+                bucket = headline_buckets[agent_name][horizon]
+                bucket["evaluated"] += 1
+                bucket["correct"] += int(outcome == "correct")
+                bucket["incorrect"] += int(outcome == "incorrect")
+                if signal in {"bullish", "bearish"}:
+                    bucket["directional_evaluated"] += 1
+                    bucket["thresholded_directional_correct"] += int(outcome == "correct")
+                    if market_return != 0:
+                        bucket["directional_scored"] += 1
+                        bucket["directional_correct"] += int((signal == "bullish" and market_return > 0) or (signal == "bearish" and market_return < 0))
+                bucket["avg_score_sum"] += score
+                bucket["avg_confidence_sum"] += confidence
+                bucket["benchmark_return_sum"] += market_return
+                bucket["gross_directional_return_sum"] += market_return * (1 if signal == "bullish" else -1 if signal == "bearish" else 0)
+                bucket[signal + "_signals"] += 1
+                headline_samples[agent_name].append({
+                    "signal_date": signal_date.isoformat(),
+                    "agent": agent_name,
+                    "horizon": horizon,
+                    "signal": signal,
+                    "score": score,
+                    "benchmark": "BTC-USD",
+                    "benchmark_return_pct": round(market_return, 4),
+                    "outcome": outcome,
+                })
+
     for signal_date in history_dates[first_signal_index:]:
         derivative_input = build_historical_derivatives_snapshot(
             derivative_history,
@@ -830,10 +888,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         },
         "source": SOURCE_NAME,
         "signal_dates": len(signal_dates),
-        "agents_included": list(agent_instances) + ["onchain", "risk"] + (["derivatives"] if derivative_samples else []),
+        "agents_included": list(agent_instances) + ["onchain", "risk"] + (["derivatives"] if derivative_samples else []) + [name for name, rows in headline_samples.items() if rows],
         "agents_excluded": {
-            "news": "Historical headline archive is not available in the current data pipeline.",
-            "geopolitical": "Historical headline archive is not available in the current data pipeline.",
         },
         "methodology": {
             "walk_forward": "Each signal uses data dated on or before signal_date; outcomes use later benchmark closes.",
@@ -845,6 +901,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
         "agents": agent_results,
+        "news_agents": {name: {"signal_dates": len(headline_signal_dates[name]), "horizons": {h: _finish_bucket(v) for h, v in headline_buckets[name].items()}, "samples": headline_samples[name]} for name in headline_agents},
+        "headline_archive": historical_headlines.get("coverage", {}),
         "onchain_agent": {"source": onchain_history.get("source"), "error": onchain_history.get("error"), "signal_dates": len(onchain_signal_dates), "horizons": {h: _finish_bucket(v) for h, v in onchain_buckets.items()}, "samples": onchain_samples},
         "derivatives_agent": {
             "benchmark": "BTC-USD",
@@ -904,6 +962,13 @@ def main():
                 f"direction hit rate={stats['directional_accuracy_pct']}% · "
                 f"thresholded directional accuracy={stats['thresholded_directional_accuracy_pct']}%"
             )
+    print("\nNEWS + GEOPOLITICAL AGENTS | historical headlines")
+    coverage = result["headline_archive"]
+    print("  GDELT coverage: {} to {} · errors={}".format(coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {}))))
+    for agent_name, agent_stats in result["news_agents"].items():
+        print("  {} · dates={}".format(agent_name.upper(), agent_stats["signal_dates"]))
+        for horizon, stats in agent_stats["horizons"].items():
+            print("    {} · n={} · accuracy={}% · direction hit={}%".format(horizon.upper(), stats["evaluated"], stats["accuracy_pct"], stats["directional_accuracy_pct"]))
     print("\nON-CHAIN AGENT | historical BTC data")
     print(f"  source={result['onchain_agent']['source']} · signal dates={result['onchain_agent']['signal_dates']}")
     if result["onchain_agent"]["error"]:
