@@ -426,7 +426,7 @@ def _future_risk_target(histories, signal_date, horizon_days):
             future[symbol] = selected
     if not future:
         return None
-    prices = pd.concat(future, axis=1).dropna(how="all")
+    prices = pd.concat(future, axis=1, sort=True).dropna(how="all")
     returns = prices.pct_change().dropna(how="all")
     if returns.empty:
         return None
