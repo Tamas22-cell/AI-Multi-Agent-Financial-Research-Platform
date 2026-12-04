@@ -124,6 +124,37 @@
       return report;
     }
 
+    function renderMarketContext(payload) {
+      if (Array.isArray(payload.market_snapshot)) {
+        addText(reportRoot, "h3", "section-title", "Daily market snapshot");
+        const list = addText(reportRoot, "ul", "evidence");
+        for (const quote of payload.market_snapshot) {
+          if (!isObject(quote)) continue;
+          const details = Number.isFinite(quote.price)
+            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, quote.as_of, quote.freshness]
+            : ["Daily data unavailable"];
+          addText(list, "li", "", [quote.symbol, ...details].join(" · "));
+        }
+      }
+
+      const news = payload.spacex_news;
+      if (!isObject(news) || !Array.isArray(news.items)) return;
+      addText(reportRoot, "h3", "section-title", "SpaceX news and events");
+      const list = addText(reportRoot, "ul", "evidence");
+      if (news.items.length === 0) {
+        addText(list, "li", "", news.status === "unavailable" ? "News feed unavailable." : "No dated headlines found.");
+      }
+      for (const item of news.items) {
+        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\/\//i.test(item.link)) continue;
+        const row = addText(list, "li", "");
+        const link = addText(row, "a", "", item.title);
+        link.href = item.link;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        addText(row, "span", "", " · " + item.source + " · " + item.published);
+      }
+    }
+
     function renderReport(payload) {
       const report = validateReport(payload);
 
@@ -226,6 +257,7 @@
         agentGrid.appendChild(card);
       }
       reportRoot.appendChild(agentGrid);
+      renderMarketContext(payload);
       reportRoot.hidden = false;
     }
 

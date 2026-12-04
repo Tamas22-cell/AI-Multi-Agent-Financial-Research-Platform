@@ -3,6 +3,9 @@ import math
 from datetime import datetime
 from pathlib import Path
 
+from data.market_snapshot import build_market_snapshot
+from data.spacex_news import get_spacex_news
+
 
 def _json_safe(value):
     """Replace non-finite floats so generated reports remain valid JSON."""
@@ -421,6 +424,8 @@ class ReportGenerator:
             ),
             "version": "1.0",
             "report": output,
+            "market_snapshot": build_market_snapshot(output.get("agents", [])),
+            "spacex_news": get_spacex_news(),
         }
 
         filename = (
