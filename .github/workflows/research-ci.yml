@@ -1,0 +1,22 @@
+name: Research CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feat/twelve-data-market-provider
+
+permissions:
+  contents: read
+
+jobs:
+  report-and-data-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check report schema
+        run: node --test tests/report_validation.test.cjs
+      - name: Check data source selection
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
