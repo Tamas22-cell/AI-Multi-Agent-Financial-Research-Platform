@@ -3,10 +3,15 @@ from datetime import date
 import pandas as pd
 from unittest import TestCase
 
-from historical_backtest import _future_risk_target, _risk_horizon_summary
+from historical_backtest import _future_risk_target, _geopolitical_prediction, _risk_horizon_summary
 
 
 class HistoricalRiskEvaluationTest(TestCase):
+    def test_geopolitical_escalation_maps_to_high_risk_state(self):
+        self.assertEqual(_geopolitical_prediction("bearish"), "high")
+        self.assertEqual(_geopolitical_prediction("neutral"), "low")
+        self.assertEqual(_geopolitical_prediction("bullish"), "low")
+
     def test_next_trading_day_target_uses_one_forward_close(self):
         dates = pd.to_datetime(["2026-01-01", "2026-01-02"])
         histories = {
