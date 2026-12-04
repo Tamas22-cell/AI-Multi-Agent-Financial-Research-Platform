@@ -15,10 +15,12 @@ import yfinance as yf
 from agents.crypto_agent import CryptoAgent
 from agents.derivatives_agent import DerivativesAgent
 from agents.macro_agent import MacroAgent
+from agents.onchain_agent import OnChainAgent
 from agents.risk_agent import RiskAgent
 from agents.stock_agent import StockAgent
 from agents.technical_agent import TechnicalAgent
 from data.technical_data import get_technical_data
+from data.onchain_data import get_historical_onchain_data
 from data.historical_derivatives import build_historical_derivatives_snapshot, fetch_historical_derivatives
 from evaluation import SignalEvaluator
 
@@ -492,6 +494,41 @@ def _risk_horizon_summary(records):
         ),
     }
 
+
+def _historical_onchain_snapshot(history, signal_date):
+    if not history or history.get("error"):
+        return None
+    cutoff = datetime.combine(
+        signal_date + timedelta(days=1),
+        datetime.min.time(),
+        timezone.utc,
+    ).timestamp()
+    chart_fields = {
+        "hash-rate": ("hashrate_change_pct", "hashrate_7d_change_pct"),
+        "market-price": ("btc_price_change_pct", "btc_price_7d_change_pct"),
+        "n-transactions": ("transactions_change_pct", "transactions_7d_change_pct"),
+    }
+    output = {}
+    for chart, fields in chart_fields.items():
+        rows = sorted(
+            (row for row in history.get("charts", {}).get(chart, []) if float(row.get("x", 0)) < cutoff),
+            key=lambda row: float(row["x"]),
+        )
+        if not rows:
+            return None
+        latest = rows[-1]
+        for days, field in ((1, fields[0]), (7, fields[1])):
+            target = float(latest["x"]) - days * 86400
+            prior = next(
+                (row for row in reversed(rows[:-1]) if float(row["x"]) <= target),
+                None,
+            )
+            if prior is None or float(prior["y"]) == 0:
+                return None
+            output[field] = round((float(latest["y"]) / float(prior["y"]) - 1) * 100, 2)
+    return output
+
+
 def run_backtest(period="2y", cost_bps_per_side=0.0):
     if cost_bps_per_side < 0:
         raise ValueError("Cost per side must be non-negative.")
@@ -501,6 +538,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         raise RuntimeError("Not enough SPY history was downloaded to warm up the agents.")
 
     risk_agent = RiskAgent()
+    onchain_agent = OnChainAgent()
+    onchain_history = get_historical_onchain_data()
     agent_instances = {
         "macro": MacroAgent(),
         "stock": StockAgent(),
@@ -510,6 +549,9 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     evaluator = SignalEvaluator()
     horizon_days = evaluator.horizons
     risk_records = {horizon: [] for horizon in horizon_days}
+    onchain_buckets = {horizon: _new_bucket() for horizon in horizon_days}
+    onchain_samples = []
+    onchain_signal_dates = set()
     history_dates = [_index_date(value) for value in spy_close.index]
     first_signal_index = 65
     last_signal_date = history_dates[-1] - timedelta(days=max(horizon_days.values()))
@@ -712,6 +754,41 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
                 "outcome": outcome,
             })
 
+    btc_close = _close_series(histories.get("BTC-USD"))
+    for signal_date in history_dates[first_signal_index:]:
+        data = _historical_onchain_snapshot(onchain_history, signal_date)
+        if data is None:
+            continue
+        result = onchain_agent.analyze(data)
+        signal = str(result.get("signal", "neutral")).lower()
+        onchain_signal_dates.add(signal_date.isoformat())
+        score = float(result.get("score", 0.5))
+        confidence = float(result.get("confidence", 0.0))
+        for horizon, days_forward in horizon_days.items():
+            future = _price_on_or_after(btc_close, signal_date + timedelta(days=days_forward))
+            start_price = _price_on_or_before(btc_close, signal_date)
+            if future is None or start_price is None or start_price <= 0:
+                continue
+            market_return = (future[0] / start_price - 1) * 100
+            market_move = evaluator._classify_market_move("BTC-USD", horizon, market_return)
+            outcome = evaluator._classify_agent_outcome(signal, market_move)
+            bucket = onchain_buckets[horizon]
+            bucket["evaluated"] += 1
+            bucket["correct"] += int(outcome == "correct")
+            bucket["incorrect"] += int(outcome == "incorrect")
+            if signal in {"bullish", "bearish"}:
+                bucket["directional_evaluated"] += 1
+                bucket["thresholded_directional_correct"] += int(outcome == "correct")
+                if market_return != 0:
+                    bucket["directional_scored"] += 1
+                    bucket["directional_correct"] += int((signal == "bullish" and market_return > 0) or (signal == "bearish" and market_return < 0))
+            bucket["avg_score_sum"] += score
+            bucket["avg_confidence_sum"] += confidence
+            bucket["benchmark_return_sum"] += market_return
+            bucket["gross_directional_return_sum"] += market_return * (1 if signal == "bullish" else -1 if signal == "bearish" else 0)
+            bucket[f"{signal}_signals"] += 1
+            onchain_samples.append({"signal_date": signal_date.isoformat(), "horizon": horizon, "signal": signal, "score": score, "outcome": outcome, "benchmark_return_pct": round(market_return, 4)})
+
     agent_results = {}
     for agent_name, horizons in buckets.items():
         finished = {horizon: _finish_bucket(bucket) for horizon, bucket in horizons.items()}
@@ -753,9 +830,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         },
         "source": SOURCE_NAME,
         "signal_dates": len(signal_dates),
-        "agents_included": list(agent_instances) + ["risk"] + (["derivatives"] if derivative_samples else []),
+        "agents_included": list(agent_instances) + ["onchain", "risk"] + (["derivatives"] if derivative_samples else []),
         "agents_excluded": {
-            "onchain": "Historical on-chain replay adapter is not implemented.",
             "news": "Historical headline archive is not available in the current data pipeline.",
             "geopolitical": "Historical headline archive is not available in the current data pipeline.",
         },
@@ -769,6 +845,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
         "agents": agent_results,
+        "onchain_agent": {"source": onchain_history.get("source"), "error": onchain_history.get("error"), "signal_dates": len(onchain_signal_dates), "horizons": {h: _finish_bucket(v) for h, v in onchain_buckets.items()}, "samples": onchain_samples},
         "derivatives_agent": {
             "benchmark": "BTC-USD",
             "data_coverage": derivative_history.get("coverage", {}),
