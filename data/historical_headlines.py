@@ -51,6 +51,7 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "archive_days": ARCHIVE_DAYS,
             "max_records_per_day": MAX_RECORDS_PER_DAY,
             "truncated_days": [],
+            "reduced_query_days": [],
             "errors": {},
         },
         "news": {},
@@ -79,9 +80,33 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "enddatetime": current.strftime("%Y%m%d") + "235959",
             "sort": "DateDesc",
         }
+        used_reduced_query = False
         try:
             response = requests.get(API_URL, params=params, timeout=(5, 20))
             response.raise_for_status()
+        except requests.Timeout as primary_error:
+            # Retry a slow daily query with a smaller response cap. This preserves
+            # date alignment while reducing the load of particularly busy days.
+            used_reduced_query = True
+            reduced_params = dict(params)
+            reduced_params["maxrecords"] = 25
+            try:
+                response = requests.get(API_URL, params=reduced_params, timeout=(5, 20))
+                response.raise_for_status()
+                params = reduced_params
+            except requests.RequestException as fallback_error:
+                return (
+                    day,
+                    [],
+                    [],
+                    False,
+                    f"Primary request timed out: {primary_error}; reduced retry failed: {fallback_error}",
+                    True,
+                )
+        except requests.RequestException as error:
+            return day, [], [], False, str(error), False
+
+        try:
             articles = response.json().get("articles", [])
             news_rows = []
             geopolitical_rows = []
@@ -96,19 +121,28 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
                     news_rows.append(finance)
                 if geopolitical:
                     geopolitical_rows.append(geopolitical)
-            return day, news_rows, geopolitical_rows, len(articles) >= MAX_RECORDS_PER_DAY, None
-        except (requests.RequestException, ValueError, TypeError) as error:
-            return day, [], [], False, str(error)
+            return (
+                day,
+                news_rows,
+                geopolitical_rows,
+                len(articles) >= params["maxrecords"],
+                None,
+                used_reduced_query,
+            )
+        except (ValueError, TypeError) as error:
+            return day, [], [], False, str(error), used_reduced_query
 
     completed_days = 0
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [executor.submit(fetch_day, item) for item in days]
         for future in as_completed(futures):
-            day, news_rows, geopolitical_rows, truncated, error = future.result()
+            day, news_rows, geopolitical_rows, truncated, error, reduced_query = future.result()
             result["news"][day] = news_rows
             result["geopolitical"][day] = geopolitical_rows
             if truncated:
                 result["coverage"]["truncated_days"].append(day)
+            if reduced_query:
+                result["coverage"]["reduced_query_days"].append(day)
             if error:
                 result["coverage"]["errors"][day] = error
             completed_days += 1
@@ -117,6 +151,7 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             ):
                 progress_callback(completed_days, len(days), day)
     result["coverage"]["truncated_days"].sort()
+    result["coverage"]["reduced_query_days"].sort()
     return result
 
 def headlines_as_of(history, agent_key, signal_date, lookback_days=7):
