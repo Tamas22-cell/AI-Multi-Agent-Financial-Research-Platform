@@ -577,7 +577,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     def _headline_progress(completed, total, day):
         print(
             f"Historical headlines: {completed}/{total} days processed "
-            f"(through {day})",
+            f"(completed: {day})",
             flush=True,
         )
 
