@@ -445,6 +445,11 @@ def _future_risk_target(histories, signal_date, horizon_days):
     }
 
 
+def _geopolitical_prediction(signal):
+    """Treat escalation as high risk; neutral/de-escalation as low risk."""
+    return "high" if signal == "bearish" else "low"
+
+
 def _risk_horizon_summary(records):
     rows = [item for item in records if item["target"] is not None]
     if not rows:
@@ -592,6 +597,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     headline_buckets = {name: {h: _new_bucket() for h in horizon_days} for name in headline_agents}
     headline_samples = {name: [] for name in headline_agents}
     headline_signal_dates = {name: set() for name in headline_agents}
+    headline_geopolitical_risk_records = {horizon: [] for horizon in horizon_days}
+    geopolitical_signal_counts = {"bullish": 0, "neutral": 0, "bearish": 0}
 
     derivative_start_ms = int(
         datetime.combine(
@@ -733,13 +740,34 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             headline_signal_dates[agent_name].add(signal_date.isoformat())
             score = float(result.get("score", 0.5))
             confidence = float(result.get("confidence", 0.0))
+
+            if agent_name == "geopolitical":
+                geopolitical_signal_counts[signal] += 1
+                prediction = _geopolitical_prediction(signal)
+                for horizon, days_forward in horizon_days.items():
+                    target = _future_risk_target(histories, signal_date, days_forward)
+                    if target is not None:
+                        headline_geopolitical_risk_records[horizon].append({
+                            "signal_date": signal_date.isoformat(),
+                            "horizon": horizon,
+                            "signal": signal,
+                            "prediction": prediction,
+                            "score": score,
+                            "confidence": confidence,
+                            "target": target,
+                        })
+                continue
+
+            # Financial-news sentiment is evaluated against the broad equity market.
+            benchmark = "SPY"
+            benchmark_close = spy_close
             for horizon, days_forward in horizon_days.items():
-                future = _price_on_or_after(btc_close, signal_date + timedelta(days=days_forward))
-                start_price = _price_on_or_before(btc_close, signal_date)
+                future = _price_on_or_after(benchmark_close, signal_date + timedelta(days=days_forward))
+                start_price = _price_on_or_before(benchmark_close, signal_date)
                 if future is None or start_price is None or start_price <= 0:
                     continue
                 market_return = (future[0] / start_price - 1) * 100
-                market_move = evaluator._classify_market_move("BTC-USD", horizon, market_return)
+                market_move = evaluator._classify_market_move(benchmark, horizon, market_return)
                 outcome = evaluator._classify_agent_outcome(signal, market_move)
                 bucket = headline_buckets[agent_name][horizon]
                 bucket["evaluated"] += 1
@@ -762,8 +790,10 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
                     "horizon": horizon,
                     "signal": signal,
                     "score": score,
-                    "benchmark": "BTC-USD",
+                    "confidence": confidence,
+                    "benchmark": benchmark,
                     "benchmark_return_pct": round(market_return, 4),
+                    "market_move": market_move,
                     "outcome": outcome,
                 })
 
@@ -907,7 +937,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         },
         "source": SOURCE_NAME,
         "signal_dates": len(signal_dates),
-        "agents_included": list(agent_instances) + ["onchain", "risk"] + (["derivatives"] if derivative_samples else []) + [name for name, rows in headline_samples.items() if rows],
+        "agents_included": list(agent_instances) + ["onchain", "risk"] + (["derivatives"] if derivative_samples else []) + (["news"] if headline_samples["news"] else []) + (["geopolitical"] if any(headline_geopolitical_risk_records.values()) else []),
         "agents_excluded": {
         },
         "methodology": {
@@ -920,7 +950,19 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
         "agents": agent_results,
-        "news_agents": {name: {"signal_dates": len(headline_signal_dates[name]), "horizons": {h: _finish_bucket(v) for h, v in headline_buckets[name].items()}, "samples": headline_samples[name]} for name in headline_agents},
+        "news_agents": {"news": {
+            "benchmark": "SPY",
+            "signal_dates": len(headline_signal_dates["news"]),
+            "horizons": {h: _finish_bucket(v) for h, v in headline_buckets["news"].items()},
+            "samples": headline_samples["news"],
+        }},
+        "geopolitical_agent": {
+            "signal_dates": len(headline_signal_dates["geopolitical"]),
+            "signal_counts": geopolitical_signal_counts,
+            "target_definition": "Forward cross-asset realized risk using _future_risk_target; bearish geopolitical signal predicts high risk, while neutral/bullish predicts low risk. Exploratory proxy target, not a causal geopolitical label.",
+            "horizons": {h: _risk_horizon_summary(rows) for h, rows in headline_geopolitical_risk_records.items()},
+            "samples": [row for rows in headline_geopolitical_risk_records.values() for row in rows],
+        },
         "headline_archive": historical_headlines.get("coverage", {}),
         "onchain_agent": {"source": onchain_history.get("source"), "error": onchain_history.get("error"), "signal_dates": len(onchain_signal_dates), "horizons": {h: _finish_bucket(v) for h, v in onchain_buckets.items()}, "samples": onchain_samples},
         "derivatives_agent": {
