@@ -283,6 +283,8 @@ def main():
         f"JSON : {json_report}"
     )
 
+    print(f"DB   : {report_generator.run_store.path}")
+
     # --------------------------------------------------
     # SIGNAL HISTORY
     # --------------------------------------------------

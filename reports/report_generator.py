@@ -1,10 +1,12 @@
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from data.market_snapshot import build_market_snapshot
 from data.spacex_news import get_spacex_news
+from reports.run_store import DEFAULT_DB_FILENAME, ResearchRunStore
 
 
 def _json_safe(value):
@@ -21,6 +23,7 @@ def _json_safe(value):
 class ReportGenerator:
     def __init__(self, output_dir="reports/output"):
         self.output_dir = Path(output_dir)
+        self.run_store = ResearchRunStore(self.output_dir / DEFAULT_DB_FILENAME)
 
         self.output_dir.mkdir(
             parents=True,
@@ -416,9 +419,8 @@ class ReportGenerator:
         output
     ):
         report_payload = {
-            "generated_at": (
-                datetime.now().isoformat()
-            ),
+            "run_id": str(uuid4()),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
             "platform": (
                 "AI Multi-Agent Financial Research Platform"
             ),
@@ -433,18 +435,17 @@ class ReportGenerator:
             / "latest_market_report.json"
         )
 
-        with open(
-            filename,
-            "w",
-            encoding="utf-8"
-        ) as file:
-            json.dump(
-                _json_safe(report_payload),
-                file,
-                indent=4,
-                ensure_ascii=False,
-                allow_nan=False,
-                default=str,
-            )
-
+        report_json = json.dumps(
+            _json_safe(report_payload),
+            indent=4,
+            ensure_ascii=False,
+            allow_nan=False,
+            default=str,
+        )
+        self.run_store.save(
+            run_id=report_payload["run_id"],
+            generated_at=report_payload["generated_at"],
+            report_json=report_json,
+        )
+        filename.write_text(report_json, encoding="utf-8")
         return filename
