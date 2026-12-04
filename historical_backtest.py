@@ -14,6 +14,7 @@ import yfinance as yf
 
 from agents.crypto_agent import CryptoAgent
 from agents.macro_agent import MacroAgent
+from agents.risk_agent import RiskAgent
 from agents.stock_agent import StockAgent
 from agents.technical_agent import TechnicalAgent
 from data.technical_data import get_technical_data
@@ -364,6 +365,65 @@ def _non_overlapping_summary(
         "drawdown_method": "Daily close-to-close mark-to-market during open positions.",
     }
 
+
+def _build_risk_input(histories, signal_date, lookback_days=90):
+    start_date = signal_date - timedelta(days=lookback_days)
+    closes = {}
+    for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
+        series = _close_series(histories.get(symbol))
+        selected = series.loc[[start_date <= _index_date(v) <= signal_date for v in series.index]]
+        if len(selected) >= 20:
+            closes[symbol] = selected.astype(float)
+    if not closes:
+        return None
+    prices = pd.concat(closes, axis=1).dropna(how="all")
+    returns = prices.pct_change().dropna(how="all")
+    if returns.empty:
+        return None
+    volatility = returns.std() * (252 ** 0.5)
+    correlations = []
+    for left in range(len(prices.columns)):
+        for right in range(left + 1, len(prices.columns)):
+            value = returns.iloc[:, [left, right]].corr().iloc[0, 1]
+            if pd.notna(value):
+                correlations.append(float(value))
+    normalized = prices / prices.iloc[0]
+    drawdowns = ((normalized / normalized.cummax()) - 1).min()
+    return {"avg_volatility": round(float(volatility.mean()), 4), "avg_correlation": round(sum(correlations) / len(correlations), 4) if correlations else 0.0, "max_drawdown": round(float(drawdowns.min()), 4), "volatility": {k: round(float(v), 4) for k, v in volatility.items()}, "max_drawdowns": {k: round(float(v), 4) for k, v in drawdowns.items()}, "_metadata": {"source": SOURCE_NAME, "as_of": signal_date.isoformat()}}
+
+
+def _future_risk_target(histories, signal_date, horizon_days):
+    end_date = signal_date + timedelta(days=horizon_days)
+    future = {}
+    for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
+        series = _close_series(histories.get(symbol))
+        selected = series.loc[[signal_date < _index_date(v) <= end_date for v in series.index]].astype(float)
+        if len(selected) >= 3:
+            future[symbol] = selected
+    if not future:
+        return None
+    prices = pd.concat(future, axis=1).dropna(how="all")
+    returns = prices.pct_change().dropna(how="all")
+    if returns.empty:
+        return None
+    avg_vol = float((returns.std() * (252 ** 0.5)).mean())
+    normalized = prices / prices.iloc[0]
+    worst_dd = float(((normalized / normalized.cummax()) - 1).min().min())
+    return {"future_avg_volatility": round(avg_vol, 4), "future_worst_drawdown": round(worst_dd, 4), "high_risk": avg_vol >= 0.40 or abs(worst_dd) >= 0.15, "target_end_date": end_date.isoformat()}
+
+
+def _risk_horizon_summary(records):
+    rows = [x for x in records if x["target"] is not None]
+    if not rows:
+        return {"evaluated": 0, "accuracy_pct": None, "high_risk_count": 0}
+    predicted = [x["prediction"] == "high" for x in rows]
+    actual = [x["target"]["high_risk"] for x in rows]
+    tp = sum(p and a for p, a in zip(predicted, actual))
+    fp = sum(p and not a for p, a in zip(predicted, actual))
+    fn = sum(not p and a for p, a in zip(predicted, actual))
+    tn = len(rows) - tp - fp - fn
+    return {"evaluated": len(rows), "accuracy_pct": round((tp + tn) / len(rows) * 100, 2), "high_risk_count": sum(actual), "predicted_high_risk_count": sum(predicted), "precision_pct": round(tp / (tp + fp) * 100, 2) if tp + fp else None, "recall_pct": round(tp / (tp + fn) * 100, 2) if tp + fn else None, "confusion_matrix": {"true_positive": tp, "false_positive": fp, "true_negative": tn, "false_negative": fn}, "label": "High risk if forward annualized cross-asset volatility >= 40% or forward worst drawdown <= -15%."}
+
 def run_backtest(period="2y", cost_bps_per_side=0.0):
     if cost_bps_per_side < 0:
         raise ValueError("Cost per side must be non-negative.")
@@ -372,6 +432,8 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     if len(spy_close) < 100:
         raise RuntimeError("Not enough SPY history was downloaded to warm up the agents.")
 
+    risk_agent = RiskAgent()
+    risk_records = {horizon: [] for horizon in horizon_days}
     agent_instances = {
         "macro": MacroAgent(),
         "stock": StockAgent(),
@@ -411,6 +473,15 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
                 history=views.get("BTC-USD", pd.DataFrame()).tail(130),
             ),
         }
+
+        risk_input = _build_risk_input(histories, signal_date)
+        if risk_input:
+            risk_result = risk_agent.analyze(risk_input)
+            risk_signal = str(risk_result.get("signal", "neutral")).lower()
+            for horizon, days_forward in horizon_days.items():
+                target = _future_risk_target(histories, signal_date, days_forward)
+                if target is not None:
+                    risk_records[horizon].append({"signal_date": signal_date.isoformat(), "signal": risk_signal, "score": float(risk_result.get("score", 0.5)), "prediction": "high" if risk_signal == "bearish" else "low", "target": target})
 
         for agent_name, agent in agent_instances.items():
             agent_result = agent.analyze(inputs[agent_name])
@@ -526,7 +597,6 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         "signal_dates": len(signal_dates),
         "agents_included": list(agent_instances),
         "agents_excluded": {
-            "risk": "The Risk Agent assesses portfolio risk, not market direction; a validated forward risk-state target is not yet defined.",
             "onchain": "Historical on-chain replay adapter is not implemented.",
             "derivatives": "Historical funding/open-interest replay adapter is not implemented.",
             "news": "Historical headline archive is not available in the current data pipeline.",
@@ -542,6 +612,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
         "agents": agent_results,
+        "risk_agent": {"target_definition": "Future realized cross-asset volatility and maximum drawdown over each horizon; signal uses only the prior 90 calendar days.", "horizons": {h: _risk_horizon_summary(rows) for h, rows in risk_records.items()}, "samples": [row for rows in risk_records.values() for row in rows]},
         "samples": samples,
     }
 
