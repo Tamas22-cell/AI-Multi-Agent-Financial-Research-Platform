@@ -14,11 +14,11 @@ class HistoricalHeadlineTest(TestCase):
                 {"title": "Ceasefire talks after oil disruption", "seendate": "20261203T130000Z", "domain": "example.org", "url": "https://example.org/b"},
             ]
         }
-        with patch("data.historical_headlines.requests.get", return_value=response):
+        with patch("data.historical_headlines.requests.get", return_value=response) as get_request:
             archive = fetch_historical_headlines(date(2026, 12, 3), date(2026, 12, 3))
         self.assertEqual(len(archive["news"]["2026-12-03"]), 1)
         self.assertEqual(len(archive["geopolitical"]["2026-12-03"]), 1)
-        self.assertEqual(response.call_args.kwargs["params"]["startdatetime"], "20261203000000")
+        self.assertEqual(get_request.call_args.kwargs["params"]["startdatetime"], "20261203000000")
 
     def test_as_of_window_excludes_future_days(self):
         data = {
