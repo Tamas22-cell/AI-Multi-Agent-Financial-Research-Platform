@@ -1,7 +1,7 @@
 """Historical walk-forward replay for agents with reproducible price-based inputs.
 
-This is an exploratory research tool. It does not create live signal-history records
-and does not backfill headline or derivatives agents with fabricated observations.
+This is exploratory research only. It does not create live signal-history records
+or fabricate missing historical market, derivatives, on-chain, or headline data.
 """
 
 import argparse
@@ -13,11 +13,13 @@ import pandas as pd
 import yfinance as yf
 
 from agents.crypto_agent import CryptoAgent
+from agents.derivatives_agent import DerivativesAgent
 from agents.macro_agent import MacroAgent
 from agents.risk_agent import RiskAgent
 from agents.stock_agent import StockAgent
 from agents.technical_agent import TechnicalAgent
 from data.technical_data import get_technical_data
+from data.historical_derivatives import build_historical_derivatives_snapshot, fetch_historical_derivatives
 from evaluation import SignalEvaluator
 
 
@@ -519,6 +521,31 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     if not signal_dates:
         raise RuntimeError("The downloaded history has no dates with complete forward horizons.")
 
+    derivative_start_ms = int(
+        datetime.combine(
+            history_dates[first_signal_index],
+            datetime.min.time(),
+            tzinfo=timezone.utc,
+        ).timestamp() * 1000
+    )
+    derivative_end_ms = int(
+        datetime.combine(
+            history_dates[-1] + timedelta(days=1),
+            datetime.min.time(),
+            tzinfo=timezone.utc,
+        ).timestamp() * 1000
+    ) - 1
+    derivative_history = fetch_historical_derivatives(
+        derivative_start_ms,
+        derivative_end_ms,
+    )
+    derivative_agent = DerivativesAgent()
+    derivative_buckets = {
+        horizon: _new_bucket() for horizon in horizon_days
+    }
+    derivative_samples = []
+    derivative_signal_dates = set()
+
     buckets = {
         agent: {horizon: _new_bucket() for horizon in horizon_days}
         for agent in agent_instances
@@ -620,6 +647,71 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
 
             samples.append(sample)
 
+    btc_close = _close_series(histories.get("BTC-USD"))
+    for signal_date in history_dates[first_signal_index:]:
+        derivative_input = build_historical_derivatives_snapshot(
+            derivative_history,
+            signal_date,
+        )
+        if derivative_input is None:
+            continue
+        derivative_result = derivative_agent.analyze(derivative_input)
+        signal = str(derivative_result.get("signal", "neutral")).lower()
+        if signal not in {"bullish", "neutral", "bearish"}:
+            continue
+        derivative_signal_dates.add(signal_date.isoformat())
+        score = float(derivative_result.get("score", 0.5))
+        confidence = float(derivative_result.get("confidence", 0.0))
+
+        for horizon, days_forward in horizon_days.items():
+            target_date = signal_date + timedelta(days=days_forward)
+            future = _price_on_or_after(btc_close, target_date)
+            start_price = _price_on_or_before(btc_close, signal_date)
+            if future is None or start_price is None or start_price <= 0:
+                continue
+            future_price, future_date = future
+            market_return = (future_price / start_price - 1) * 100
+            market_move = evaluator._classify_market_move(
+                "BTC-USD",
+                horizon,
+                market_return,
+            )
+            outcome = evaluator._classify_agent_outcome(signal, market_move)
+            position = {"bullish": 1.0, "neutral": 0.0, "bearish": -1.0}[signal]
+            bucket = derivative_buckets[horizon]
+            bucket["evaluated"] += 1
+            bucket["correct"] += int(outcome == "correct")
+            bucket["incorrect"] += int(outcome == "incorrect")
+            if signal in {"bullish", "bearish"}:
+                bucket["directional_evaluated"] += 1
+                bucket["thresholded_directional_correct"] += int(outcome == "correct")
+                if market_return != 0:
+                    bucket["directional_scored"] += 1
+                    direction_correct = (
+                        signal == "bullish" and market_return > 0
+                    ) or (
+                        signal == "bearish" and market_return < 0
+                    )
+                    bucket["directional_correct"] += int(direction_correct)
+            bucket["avg_score_sum"] += score
+            bucket["avg_confidence_sum"] += confidence
+            bucket["benchmark_return_sum"] += market_return
+            bucket["gross_directional_return_sum"] += market_return * position
+            bucket[f"{signal}_signals"] += 1
+            derivative_samples.append({
+                "signal_date": signal_date.isoformat(),
+                "agent": "derivatives",
+                "benchmark": "BTC-USD",
+                "horizon": horizon,
+                "signal": signal,
+                "score": score,
+                "confidence": confidence,
+                "future_date": future_date.isoformat(),
+                "benchmark_return_pct": round(market_return, 4),
+                "market_move": market_move,
+                "outcome": outcome,
+            })
+
     agent_results = {}
     for agent_name, horizons in buckets.items():
         finished = {horizon: _finish_bucket(bucket) for horizon, bucket in horizons.items()}
@@ -661,10 +753,9 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         },
         "source": SOURCE_NAME,
         "signal_dates": len(signal_dates),
-        "agents_included": list(agent_instances),
+        "agents_included": list(agent_instances) + ["risk"] + (["derivatives"] if derivative_samples else []),
         "agents_excluded": {
             "onchain": "Historical on-chain replay adapter is not implemented.",
-            "derivatives": "Historical funding/open-interest replay adapter is not implemented.",
             "news": "Historical headline archive is not available in the current data pipeline.",
             "geopolitical": "Historical headline archive is not available in the current data pipeline.",
         },
@@ -678,6 +769,14 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             "scope": "This replay does not alter live signal_history.json or the live leaderboard.",
         },
         "agents": agent_results,
+        "derivatives_agent": {
+            "benchmark": "BTC-USD",
+            "data_coverage": derivative_history.get("coverage", {}),
+            "signal_dates_with_complete_funding_and_open_interest": len(derivative_signal_dates),
+            "limitations": "Funding is replayed over the requested period. Open-interest inputs are used only where both BTC and ETH have complete hourly and 24-hour history; missing OI is never filled with zero.",
+            "horizons": {horizon: _finish_bucket(bucket) for horizon, bucket in derivative_buckets.items()},
+            "samples": derivative_samples,
+        },
         "risk_agent": {"target_definition": "Future realized cross-asset volatility and maximum drawdown over each horizon; signal uses only the prior 90 calendar days.", "horizons": {h: _risk_horizon_summary(rows) for h, rows in risk_records.items()}, "samples": [row for rows in risk_records.values() for row in rows]},
         "samples": samples,
     }
@@ -728,6 +827,9 @@ def main():
                 f"direction hit rate={stats['directional_accuracy_pct']}% · "
                 f"thresholded directional accuracy={stats['thresholded_directional_accuracy_pct']}%"
             )
+    print("\nDERIVATIVES AGENT | Binance funding + open interest")
+    for horizon, stats in result["derivatives_agent"]["horizons"].items():
+        print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · directional hit={stats['directional_accuracy_pct']}%")
     print("\nRISK AGENT | forward risk-state classification")
     for horizon, stats in result["risk_agent"]["horizons"].items():
         print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · baseline={stats.get('majority_class_baseline_accuracy_pct')}% · balanced={stats.get('balanced_accuracy_pct')}% · high-risk targets={stats['high_risk_count']}")
