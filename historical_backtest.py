@@ -444,7 +444,7 @@ def _risk_horizon_summary(records):
         return {
             "evaluated": 0,
             "accuracy_pct": None,
-            "baseline_accuracy_pct": None,
+            "majority_class_baseline_accuracy_pct": None,
             "balanced_accuracy_pct": None,
             "high_risk_count": 0,
         }
