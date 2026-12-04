@@ -983,7 +983,7 @@ def main():
             )
     print("\nNEWS + GEOPOLITICAL AGENTS | historical headlines")
     coverage = result["headline_archive"]
-    print("  GDELT coverage: {} to {} · errors={}".format(coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {}))))
+    print("  GDELT coverage: {} to {} · errors={} · reduced-query days={}".format(coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {})), len(coverage.get("reduced_query_days", []))))
     for agent_name, agent_stats in result["news_agents"].items():
         print("  {} · dates={}".format(agent_name.upper(), agent_stats["signal_dates"]))
         for horizon, stats in agent_stats["horizons"].items():
