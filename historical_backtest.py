@@ -459,6 +459,7 @@ def _risk_horizon_summary(records):
             "majority_class_baseline_accuracy_pct": None,
             "balanced_accuracy_pct": None,
             "high_risk_count": 0,
+            "predicted_high_risk_count": 0,
         }
 
     predicted = [item["prediction"] == "high" for item in rows]
