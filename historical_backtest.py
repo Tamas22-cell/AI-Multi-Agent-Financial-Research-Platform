@@ -983,12 +983,37 @@ def main():
             )
     print("\nNEWS + GEOPOLITICAL AGENTS | historical headlines")
     coverage = result["headline_archive"]
-    print("  Headline source: {} · {} to {} · errors={} · truncated days/queries={}/{}".format(coverage.get("source"), coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {})), len(coverage.get("truncated_days", [])), len(coverage.get("truncated_queries", []))))
+    print(
+        "  Headline source: {} · {} to {} · errors={} · truncated days={}/{} · queries={}/{} · unique articles news/geo={}/{}".format(
+            coverage.get("source"),
+            coverage.get("effective_start"),
+            coverage.get("effective_end"),
+            len(coverage.get("errors", {})),
+            len(coverage.get("truncated_days", [])),
+            coverage.get("effective_days", 0),
+            coverage.get("truncated_query_count", len(coverage.get("truncated_queries", []))),
+            coverage.get("total_queries", 0),
+            coverage.get("unique_articles_by_agent", {}).get("news", 0),
+            coverage.get("unique_articles_by_agent", {}).get("geopolitical", 0),
+        )
+    )
     print("  Coverage limit: {}".format(coverage.get("coverage_type")))
     for agent_name, agent_stats in result["news_agents"].items():
         print("  {} · dates={}".format(agent_name.upper(), agent_stats["signal_dates"]))
         for horizon, stats in agent_stats["horizons"].items():
-            print("    {} · n={} · accuracy={}% · direction hit={}%".format(horizon.upper(), stats["evaluated"], stats["accuracy_pct"], stats["directional_accuracy_pct"]))
+            signals = stats["signals"]
+            print(
+                "    {} · n={} · accuracy={}% · direction hit={}% (n={}) · signals bull/neutral/bear={}/{}/{}".format(
+                    horizon.upper(),
+                    stats["evaluated"],
+                    stats["accuracy_pct"],
+                    stats["directional_accuracy_pct"],
+                    stats["directional_scored_count"],
+                    signals["bullish"],
+                    signals["neutral"],
+                    signals["bearish"],
+                )
+            )
     print("\nON-CHAIN AGENT | historical BTC data")
     print(f"  source={result['onchain_agent']['source']} · signal dates={result['onchain_agent']['signal_dates']}")
     if result["onchain_agent"]["error"]:
