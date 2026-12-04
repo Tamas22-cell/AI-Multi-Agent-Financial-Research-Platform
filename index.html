@@ -294,7 +294,7 @@
       loadResearch.disabled = true;
       startResearch.disabled = true;
       try {
-        const url = new URL(document.getElementById("research-url").value.trim());
+        const url = new URL(document.getElementById("research-url").value.trim() || window.location.origin);
         const token = document.getElementById("research-token").value.trim();
         const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
         if (!token || (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||

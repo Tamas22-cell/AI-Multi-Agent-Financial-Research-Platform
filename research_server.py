@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from reports.run_store import DEFAULT_DB_FILENAME, ResearchRunStore
 
@@ -96,9 +97,15 @@ def run_research(run_id):
     set_status(run_id, "completed")
 
 
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(ROOT / "index.html")
+
+
 @app.get("/health")
+@app.get("/api", include_in_schema=False)
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "agents": 9}
 
 
 @app.post("/runs", status_code=202, dependencies=[Depends(require_token)])
