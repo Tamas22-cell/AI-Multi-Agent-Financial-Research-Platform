@@ -200,12 +200,14 @@
             const source = details.source || fieldMetadata.source || globalMetadata.source || "derived metric";
             const asOf = details.as_of || details.timestamp || fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
             const values = Object.entries(details)
-              .filter(([field, value]) => !["source", "as_of", "timestamp"].includes(field) && (typeof value === "number" || typeof value === "string"))
+              .filter(([field, value]) => !["source", "as_of", "timestamp", "freshness"].includes(field) && (typeof value === "number" || typeof value === "string"))
               .slice(0, 3)
               .map(([field, value]) => field + "=" + value)
               .join(" · ");
             const row = document.createElement("li");
-            row.textContent = key + " · " + source + " · " + asOf + (values ? " · " + values : "");
+            const freshnessLabel = details.freshness === "stale" ? " · Stale daily data"
+              : details.freshness === "unknown" ? " · Freshness unknown" : "";
+            row.textContent = key + " · " + source + " · " + asOf + freshnessLabel + (values ? " · " + values : "");
             evidenceList.appendChild(row);
             rows += 1;
           } else if (details != null) {

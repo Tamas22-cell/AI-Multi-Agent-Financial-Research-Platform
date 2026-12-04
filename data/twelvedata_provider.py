@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime
 from math import isfinite
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -67,6 +68,7 @@ def get_daily_history(symbol, outputsize=8):
             close = float(value["close"])
             volume = float(value.get("volume") or 0)
             timestamp = str(value["datetime"])
+            datetime.fromisoformat(timestamp)
         except (KeyError, TypeError, ValueError) as error:
             raise TwelveDataError("Twelve Data returned an invalid daily bar") from error
         if not isfinite(close) or close <= 0 or not isfinite(volume) or volume < 0:
@@ -77,9 +79,11 @@ def get_daily_history(symbol, outputsize=8):
             "volume": volume,
         })
 
+    bars.sort(key=lambda bar: bar["datetime"])
+    metadata = payload.get("meta")
     return {
         "symbol": normalized_symbol,
-        "currency": payload.get("meta", {}).get("currency", "USD"),
+        "currency": metadata.get("currency", "USD") if isinstance(metadata, dict) else "USD",
         "source": "Twelve Data",
         "bars": bars,
     }

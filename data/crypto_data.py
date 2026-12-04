@@ -2,44 +2,30 @@ import os
 
 import yfinance as yf
 
-from data.twelvedata_provider import get_daily_history
+from data.daily_history import REQUEST_TIMEOUT_SECONDS, select_daily_history
 
 
 def _get_asset_history(name, ticker):
-    use_twelve_data = (
-        bool(os.getenv("TWELVE_DATA_API_KEY"))
-        and name in {"BTC", "ETH"}
-    )
+    primary = f"{name}/USD" if os.getenv("TWELVE_DATA_API_KEY", "").strip() and name in {"BTC", "ETH"} else None
 
-    if use_twelve_data:
-        try:
-            provider_data = get_daily_history(f"{name}/USD", outputsize=8)
-            if provider_data:
-                bars = provider_data["bars"]
-                return (
-                    [bar["close"] for bar in bars],
-                    [bar["volume"] for bar in bars],
-                    provider_data["source"],
-                    bars[-1]["datetime"],
-                )
-        except Exception:
-            # Keep the existing Yahoo Finance path available as a fallback.
-            pass
+    def yahoo_history():
+        history = yf.Ticker(ticker).history(
+            period="10d", interval="1d", timeout=REQUEST_TIMEOUT_SECONDS
+        )
+        if history.empty:
+            return None
+        history = history.dropna(subset=["Close"])
+        if len(history) < 2:
+            return None
 
-    history = yf.Ticker(ticker).history(period="10d", interval="1d")
-    if history.empty:
-        return None
+        volumes = history["Volume"].fillna(0) if "Volume" in history.columns else [0.0] * len(history)
+        bars = [
+            {"close": float(close), "volume": float(volume)}
+            for close, volume in zip(history["Close"], volumes)
+        ]
+        return bars, history.index[-1].isoformat()
 
-    history = history.dropna(subset=["Close"])
-    closes = [float(value) for value in history["Close"].tolist()]
-    volumes = (
-        [float(value or 0) for value in history["Volume"].fillna(0).tolist()]
-        if "Volume" in history.columns
-        else [0.0] * len(closes)
-    )
-    as_of = history.index[-1].isoformat()
-    source = "Yahoo Finance fallback" if use_twelve_data else "Yahoo Finance"
-    return closes, volumes, source, as_of
+    return select_daily_history(primary, yahoo_history, crypto=True)
 
 
 def get_crypto_data():
@@ -57,7 +43,9 @@ def get_crypto_data():
             if not asset_history:
                 continue
 
-            closes, volumes, source, as_of = asset_history
+            bars, source, as_of, freshness = asset_history
+            closes = [bar["close"] for bar in bars]
+            volumes = [bar["volume"] for bar in bars]
             if len(closes) < 2:
                 continue
 
@@ -84,6 +72,7 @@ def get_crypto_data():
                 "volume_ratio": round(volume_ratio, 2),
                 "source": source,
                 "as_of": as_of,
+                "freshness": freshness,
             }
         except Exception:
             continue
