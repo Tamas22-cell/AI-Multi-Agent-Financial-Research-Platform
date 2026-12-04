@@ -1,23 +1,35 @@
-"""Date-bounded headline archive adapter using the GDELT DOC 2.0 API."""
+"""Date-filtered historical headline search via the platform's existing Google News RSS source.
+
+This is a best-effort search index, not a complete or licensed news archive.
+"""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 
+import feedparser
 import requests
 
 
-API_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
-SOURCE_NAME = "GDELT DOC 2.0"
+API_URL = "https://news.google.com/rss/search"
+SOURCE_NAME = "Google News RSS date-filtered search"
 ARCHIVE_DAYS = 90
-MAX_RECORDS_PER_DAY = 250
+MAX_RECORDS_PER_DAY = 100
+SEARCH_TERMS = (
+    "bitcoin OR crypto OR markets OR stocks OR inflation OR Fed OR rates "
+    "OR war OR conflict OR sanctions OR tariffs OR oil OR energy OR geopolitics"
+)
 FINANCE_TERMS = ("bitcoin", "crypto", "market", "stock", "fed", "inflation", "rate", "economy", "earnings")
 GEO_TERMS = ("war", "conflict", "sanction", "tariff", "attack", "military", "oil", "energy", "ceasefire", "geopolit")
 
 
-def _parse_seendate(value):
-    try:
-        return datetime.strptime(value, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
-        return None
+def _parse_published(entry):
+    for key in ("published_parsed", "updated_parsed"):
+        parts = entry.get(key)
+        if parts:
+            try:
+                return datetime(*parts[:6], tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                continue
+    return None
 
 
 def _classify_article(article):
@@ -28,9 +40,9 @@ def _classify_article(article):
     result = {
         "title": title,
         "published": article.get("published"),
-        "source": article.get("domain") or SOURCE_NAME,
-        "link": article.get("url"),
-        "category": "historical",
+        "source": article.get("source") or SOURCE_NAME,
+        "link": article.get("link"),
+        "category": "historical_search",
     }
     finance = any(term in lowered for term in FINANCE_TERMS)
     geopolitical = any(term in lowered for term in GEO_TERMS)
@@ -38,12 +50,14 @@ def _classify_article(article):
 
 
 def fetch_historical_headlines(start_date, end_date, progress_callback=None):
-    """Fetch bounded daily GDELT batches with limited concurrency and timeouts."""
+    """Fetch one date-bounded RSS search per day, retaining publication timestamps."""
     archive_start = end_date - timedelta(days=ARCHIVE_DAYS - 1)
     effective_start = max(start_date, archive_start)
     result = {
         "source": SOURCE_NAME,
         "coverage": {
+            "source": SOURCE_NAME,
+            "coverage_type": "partial search-index results; not a complete article archive",
             "requested_start": start_date.isoformat(),
             "requested_end": end_date.isoformat(),
             "effective_start": effective_start.isoformat(),
@@ -51,7 +65,6 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "archive_days": ARCHIVE_DAYS,
             "max_records_per_day": MAX_RECORDS_PER_DAY,
             "truncated_days": [],
-            "reduced_query_days": [],
             "errors": {},
         },
         "news": {},
@@ -71,52 +84,44 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
 
     def fetch_day(item):
         current, day = item
+        next_day = current + timedelta(days=1)
         params = {
-            "query": "(bitcoin OR crypto OR markets OR stocks OR inflation OR war OR sanctions OR oil OR energy)",
-            "mode": "ArtList",
-            "format": "json",
-            "maxrecords": MAX_RECORDS_PER_DAY,
-            "startdatetime": current.strftime("%Y%m%d") + "000000",
-            "enddatetime": current.strftime("%Y%m%d") + "235959",
-            "sort": "DateDesc",
+            "q": (
+                f"({SEARCH_TERMS}) after:{current.isoformat()} "
+                f"before:{next_day.isoformat()}"
+            ),
+            "hl": "en-US",
+            "gl": "US",
+            "ceid": "US:en",
         }
-        used_reduced_query = False
         try:
-            response = requests.get(API_URL, params=params, timeout=(5, 20))
+            response = requests.get(API_URL, params=params, timeout=(5, 12))
             response.raise_for_status()
-        except requests.Timeout as primary_error:
-            # Retry a slow daily query with a smaller response cap. This preserves
-            # date alignment while reducing the load of particularly busy days.
-            used_reduced_query = True
-            reduced_params = dict(params)
-            reduced_params["maxrecords"] = 25
-            try:
-                response = requests.get(API_URL, params=reduced_params, timeout=(5, 20))
-                response.raise_for_status()
-                params = reduced_params
-            except requests.RequestException as fallback_error:
-                return (
-                    day,
-                    [],
-                    [],
-                    False,
-                    f"Primary request timed out: {primary_error}; reduced retry failed: {fallback_error}",
-                    True,
-                )
-        except requests.RequestException as error:
-            return day, [], [], False, str(error), False
+            feed = feedparser.parse(response.content)
+            if not feed.entries and getattr(feed, "bozo", False):
+                raise ValueError(str(getattr(feed, "bozo_exception", "Invalid RSS response")))
 
-        try:
-            articles = response.json().get("articles", [])
+            articles = []
             news_rows = []
             geopolitical_rows = []
-            for article in articles:
-                published = _parse_seendate(article.get("seendate"))
-                if published is None:
+            for entry in feed.entries:
+                title = str(entry.get("title", "")).strip()
+                published = _parse_published(entry)
+                if not title or published is None:
                     continue
-                classified = dict(article)
-                classified["published"] = published.isoformat()
-                finance, geopolitical = _classify_article(classified)
+                # Enforce the date window locally; the search operator alone is not
+                # trusted to keep every returned result within the requested day.
+                if not (current.date() <= published.date() < next_day.date()):
+                    continue
+                source_info = entry.get("source") or {}
+                article = {
+                    "title": title,
+                    "published": published.isoformat(),
+                    "source": source_info.get("title") if isinstance(source_info, dict) else None,
+                    "link": entry.get("link"),
+                }
+                articles.append(article)
+                finance, geopolitical = _classify_article(article)
                 if finance:
                     news_rows.append(finance)
                 if geopolitical:
@@ -125,24 +130,21 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
                 day,
                 news_rows,
                 geopolitical_rows,
-                len(articles) >= params["maxrecords"],
+                len(feed.entries) >= MAX_RECORDS_PER_DAY,
                 None,
-                used_reduced_query,
             )
-        except (ValueError, TypeError) as error:
-            return day, [], [], False, str(error), used_reduced_query
+        except (requests.RequestException, ValueError, TypeError) as error:
+            return day, [], [], False, str(error)
 
     completed_days = 0
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [executor.submit(fetch_day, item) for item in days]
         for future in as_completed(futures):
-            day, news_rows, geopolitical_rows, truncated, error, reduced_query = future.result()
+            day, news_rows, geopolitical_rows, truncated, error = future.result()
             result["news"][day] = news_rows
             result["geopolitical"][day] = geopolitical_rows
             if truncated:
                 result["coverage"]["truncated_days"].append(day)
-            if reduced_query:
-                result["coverage"]["reduced_query_days"].append(day)
             if error:
                 result["coverage"]["errors"][day] = error
             completed_days += 1
@@ -151,8 +153,8 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             ):
                 progress_callback(completed_days, len(days), day)
     result["coverage"]["truncated_days"].sort()
-    result["coverage"]["reduced_query_days"].sort()
     return result
+
 
 def headlines_as_of(history, agent_key, signal_date, lookback_days=7):
     """Return only archived headlines dated within the trailing window."""
