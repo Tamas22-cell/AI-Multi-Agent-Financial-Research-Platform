@@ -830,6 +830,10 @@ def main():
     print("\nDERIVATIVES AGENT | Binance funding + open interest")
     for horizon, stats in result["derivatives_agent"]["horizons"].items():
         print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · directional hit={stats['directional_accuracy_pct']}%")
+    derivatives_coverage = result["derivatives_agent"]["data_coverage"]
+    print(f"  OI records · BTC={derivatives_coverage.get('open_interest_records', {}).get('BTCUSDT', 0)} · ETH={derivatives_coverage.get('open_interest_records', {}).get('ETHUSDT', 0)} · lookback={derivatives_coverage.get('open_interest_query_lookback_days')}d")
+    for source_name, error in derivatives_coverage.get("errors", {}).items():
+        print(f"  data error · {source_name}: {error}")
     print("\nRISK AGENT | forward risk-state classification")
     for horizon, stats in result["risk_agent"]["horizons"].items():
         print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · baseline={stats.get('majority_class_baseline_accuracy_pct')}% · balanced={stats.get('balanced_accuracy_pct')}% · high-risk targets={stats['high_risk_count']}")

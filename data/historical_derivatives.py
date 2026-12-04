@@ -14,13 +14,22 @@ FUNDING_URL = f"{BASE_URL}/fapi/v1/fundingRate"
 OPEN_INTEREST_URL = f"{BASE_URL}/futures/data/openInterestHist"
 SYMBOLS = ("BTCUSDT", "ETHUSDT")
 OPEN_INTEREST_MAX_DAYS = 30
+OPEN_INTEREST_SAFE_LOOKBACK_DAYS = 29
 FUNDING_PAGE_SIZE = 1000
 OPEN_INTEREST_PAGE_SIZE = 500
 
 
 def _get_json(url, params):
     response = requests.get(url, params=params, timeout=15)
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        detail = getattr(response, "text", "").strip()
+        if detail:
+            raise requests.HTTPError(
+                f"{error} | Binance response: {detail[:500]}"
+            ) from error
+        raise
     payload = response.json()
     if not isinstance(payload, list):
         raise ValueError(f"Unexpected Binance response for {url}")
@@ -51,13 +60,17 @@ def _fetch_paginated(url, params, timestamp_key, page_size):
     return [deduplicated[key] for key in sorted(deduplicated)]
 
 
+def _open_interest_start_ms(requested_start_ms, now_ms):
+    safe_window_ms = OPEN_INTEREST_SAFE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+    return max(int(requested_start_ms), int(now_ms) - safe_window_ms)
+
+
 def fetch_historical_derivatives(start_ms, end_ms):
     """Fetch full-range funding and available recent hourly open interest."""
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    oi_start_ms = max(
-        int(start_ms),
-        now_ms - OPEN_INTEREST_MAX_DAYS * 24 * 60 * 60 * 1000,
-    )
+    # Keep one day inside the rolling one-month boundary so request
+    # latency cannot push startTime outside Binance's retained range.
+    oi_start_ms = _open_interest_start_ms(start_ms, now_ms)
     oi_end_ms = min(int(end_ms), now_ms)
 
     output = {
@@ -72,6 +85,7 @@ def fetch_historical_derivatives(start_ms, end_ms):
             "open_interest_start_ms": oi_start_ms if oi_start_ms <= oi_end_ms else None,
             "open_interest_end_ms": oi_end_ms if oi_start_ms <= oi_end_ms else None,
             "open_interest_max_lookback_days": OPEN_INTEREST_MAX_DAYS,
+            "open_interest_query_lookback_days": OPEN_INTEREST_SAFE_LOOKBACK_DAYS,
             "errors": {},
         },
     }
@@ -108,6 +122,12 @@ def fetch_historical_derivatives(start_ms, end_ms):
             output["open_interest"][symbol] = []
             output["coverage"]["errors"][f"open_interest_{symbol}"] = str(error)
 
+    output["coverage"]["funding_records"] = {
+        symbol: len(output["funding"].get(symbol, [])) for symbol in SYMBOLS
+    }
+    output["coverage"]["open_interest_records"] = {
+        symbol: len(output["open_interest"].get(symbol, [])) for symbol in SYMBOLS
+    }
     return output
 
 

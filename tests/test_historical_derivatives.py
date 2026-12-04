@@ -2,8 +2,12 @@ from datetime import date, datetime, time, timedelta, timezone
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import requests
+
 from data.historical_derivatives import (
     _fetch_paginated,
+    _get_json,
+    _open_interest_start_ms,
     build_historical_derivatives_snapshot,
 )
 
@@ -47,6 +51,25 @@ class HistoricalDerivativesTest(TestCase):
             "funding": funding,
             "open_interest": open_interest,
         }
+
+    def test_http_error_preserves_exchange_error_message(self):
+        response = Mock()
+        response.raise_for_status.side_effect = requests.HTTPError("400 Client Error")
+        response.text = '{"code": -4165, "msg": "start time outside retention"}'
+
+        with patch("data.historical_derivatives.requests.get", return_value=response):
+            with self.assertRaisesRegex(requests.HTTPError, "-4165"):
+                _get_json("https://example.test/open-interest", {})
+
+    def test_open_interest_request_stays_inside_retention_window(self):
+        now_ms = 1_800_000_000_000
+        requested_start_ms = 0
+
+        safe_start = _open_interest_start_ms(requested_start_ms, now_ms)
+
+        one_day_ms = 24 * 60 * 60 * 1000
+        self.assertEqual(safe_start, now_ms - 29 * one_day_ms)
+        self.assertGreater(safe_start, now_ms - 30 * one_day_ms)
 
     def test_snapshot_uses_only_observations_available_as_of_signal_date(self):
         signal_date = date(2026, 1, 2)
