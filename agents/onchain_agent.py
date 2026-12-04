@@ -2,8 +2,8 @@ from data.onchain_data import get_onchain_data
 
 
 class OnChainAgent:
-    def analyze(self):
-        onchain_data = get_onchain_data()
+    def analyze(self, data=None):
+        onchain_data = get_onchain_data() if data is None else data
 
         if not onchain_data or "error" in onchain_data:
             return {
