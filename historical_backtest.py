@@ -564,15 +564,34 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         if date <= last_signal_date
     ]
 
-    historical_headlines = fetch_historical_headlines(history_dates[first_signal_index], history_dates[-1])
+    if not signal_dates:
+        raise RuntimeError("The downloaded history has no dates with complete forward horizons.")
+
+    headline_start = history_dates[first_signal_index]
+    headline_end = history_dates[-1]
+    print(
+        f"Fetching GDELT headline archive: {headline_start} to {headline_end}",
+        flush=True,
+    )
+
+    def _headline_progress(completed, total, day):
+        print(
+            f"Historical headlines: {completed}/{total} days processed "
+            f"(through {day})",
+            flush=True,
+        )
+
+    historical_headlines = fetch_historical_headlines(
+        headline_start,
+        headline_end,
+        progress_callback=_headline_progress,
+    )
     news_agent = NewsAgent()
     geopolitical_agent = GeopoliticalAgent()
     headline_agents = {"news": news_agent, "geopolitical": geopolitical_agent}
     headline_buckets = {name: {h: _new_bucket() for h in horizon_days} for name in headline_agents}
     headline_samples = {name: [] for name in headline_agents}
     headline_signal_dates = {name: set() for name in headline_agents}
-    if not signal_dates:
-        raise RuntimeError("The downloaded history has no dates with complete forward horizons.")
 
     derivative_start_ms = int(
         datetime.combine(
