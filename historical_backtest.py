@@ -570,7 +570,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     headline_start = history_dates[first_signal_index]
     headline_end = history_dates[-1]
     print(
-        f"Fetching GDELT headline archive: {headline_start} to {headline_end}",
+        f"Fetching date-filtered headline archive: {headline_start} to {headline_end}",
         flush=True,
     )
 
@@ -983,7 +983,8 @@ def main():
             )
     print("\nNEWS + GEOPOLITICAL AGENTS | historical headlines")
     coverage = result["headline_archive"]
-    print("  GDELT coverage: {} to {} · errors={} · reduced-query days={}".format(coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {})), len(coverage.get("reduced_query_days", []))))
+    print("  Headline source: {} · {} to {} · errors={} · truncated days={}".format(coverage.get("source"), coverage.get("effective_start"), coverage.get("effective_end"), len(coverage.get("errors", {})), len(coverage.get("truncated_days", []))))
+    print("  Coverage limit: {}".format(coverage.get("coverage_type")))
     for agent_name, agent_stats in result["news_agents"].items():
         print("  {} · dates={}".format(agent_name.upper(), agent_stats["signal_dates"]))
         for horizon, stats in agent_stats["horizons"].items():
