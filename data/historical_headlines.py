@@ -111,7 +111,7 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
                     continue
                 # Enforce the date window locally; the search operator alone is not
                 # trusted to keep every returned result within the requested day.
-                if not (current.date() <= published.date() < next_day.date()):
+                if not (current <= published.date() < next_day):
                     continue
                 source_info = entry.get("source") or {}
                 article = {
