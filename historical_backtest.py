@@ -904,6 +904,12 @@ def main():
                 f"direction hit rate={stats['directional_accuracy_pct']}% · "
                 f"thresholded directional accuracy={stats['thresholded_directional_accuracy_pct']}%"
             )
+    print("\nON-CHAIN AGENT | historical BTC data")
+    print(f"  source={result['onchain_agent']['source']} · signal dates={result['onchain_agent']['signal_dates']}")
+    if result["onchain_agent"]["error"]:
+        print(f"  data error · {result['onchain_agent']['error']}")
+    for horizon, stats in result["onchain_agent"]["horizons"].items():
+        print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · directional hit={stats['directional_accuracy_pct']}%")
     print("\nDERIVATIVES AGENT | Binance funding + open interest")
     for horizon, stats in result["derivatives_agent"]["horizons"].items():
         print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · directional hit={stats['directional_accuracy_pct']}%")
