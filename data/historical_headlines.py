@@ -80,7 +80,7 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "sort": "DateDesc",
         }
         try:
-            response = requests.get(API_URL, params=params, timeout=(5, 10))
+            response = requests.get(API_URL, params=params, timeout=(5, 20))
             response.raise_for_status()
             articles = response.json().get("articles", [])
             news_rows = []
