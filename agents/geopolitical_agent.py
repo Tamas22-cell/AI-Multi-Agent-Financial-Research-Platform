@@ -2,8 +2,8 @@ from data.geopolitical_data import get_geopolitical_data
 
 
 class GeopoliticalAgent:
-    def analyze(self):
-        geopolitical_data = get_geopolitical_data()
+    def analyze(self, data=None):
+        geopolitical_data = get_geopolitical_data() if data is None else data
 
         if (
             not geopolitical_data
