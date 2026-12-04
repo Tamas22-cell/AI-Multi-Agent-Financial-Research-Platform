@@ -46,6 +46,10 @@ class HistoricalHeadlineTest(TestCase):
         ))
         self.assertEqual(archive["coverage"]["errors"], {})
         self.assertEqual(archive["coverage"]["truncated_days"], [])
+        self.assertEqual(archive["coverage"]["effective_days"], 1)
+        self.assertEqual(archive["coverage"]["total_queries"], 4)
+        self.assertEqual(archive["coverage"]["truncated_query_count"], 0)
+        self.assertEqual(archive["coverage"]["unique_articles_by_agent"], {"news": 1, "geopolitical": 1})
 
     def test_as_of_window_excludes_future_days(self):
         data = {
