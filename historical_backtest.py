@@ -433,7 +433,6 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         raise RuntimeError("Not enough SPY history was downloaded to warm up the agents.")
 
     risk_agent = RiskAgent()
-    risk_records = {horizon: [] for horizon in horizon_days}
     agent_instances = {
         "macro": MacroAgent(),
         "stock": StockAgent(),
@@ -442,6 +441,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     }
     evaluator = SignalEvaluator()
     horizon_days = evaluator.horizons
+    risk_records = {horizon: [] for horizon in horizon_days}
     history_dates = [_index_date(value) for value in spy_close.index]
     first_signal_index = 65
     last_signal_date = history_dates[-1] - timedelta(days=max(horizon_days.values()))
