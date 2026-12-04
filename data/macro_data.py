@@ -44,6 +44,8 @@ def get_macro_data():
                 "price": round(last_close, 4),
                 "change_pct": round(change_1d, 2),
                 "change_7d_pct": round(change_7d, 2),
+                "source": "Yahoo Finance",
+                "as_of": close.index[-1].isoformat(),
             }
 
         except Exception:

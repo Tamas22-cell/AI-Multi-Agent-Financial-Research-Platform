@@ -2,8 +2,8 @@ from data.risk_data import get_risk_data
 
 
 class RiskAgent:
-    def analyze(self):
-        risk_data = get_risk_data()
+    def analyze(self, data=None):
+        risk_data = get_risk_data() if data is None else data
 
         if not risk_data:
             return {

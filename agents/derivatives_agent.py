@@ -2,8 +2,8 @@ from data.derivatives_data import get_derivatives_data
 
 
 class DerivativesAgent:
-    def analyze(self):
-        derivatives_data = get_derivatives_data()
+    def analyze(self, data=None):
+        derivatives_data = get_derivatives_data() if data is None else data
 
         if (
             not derivatives_data

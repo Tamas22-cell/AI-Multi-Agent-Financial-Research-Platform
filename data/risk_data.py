@@ -2,16 +2,17 @@ import yfinance as yf
 import numpy as np
 
 
-def get_risk_data():
-    symbols = ["SPY", "QQQ", "BTC-USD", "ETH-USD"]
+def get_risk_data(prices=None):
+    if prices is None:
+        symbols = ["SPY", "QQQ", "BTC-USD", "ETH-USD"]
 
-    prices = yf.download(
-        symbols,
-        period="3mo",
-        interval="1d",
-        auto_adjust=True,
-        progress=False,
-    )["Close"]
+        prices = yf.download(
+            symbols,
+            period="3mo",
+            interval="1d",
+            auto_adjust=True,
+            progress=False,
+        )["Close"]
 
     if prices.empty:
         return {}
@@ -108,4 +109,9 @@ def get_risk_data():
             .round(2)
             .to_dict()
         ),
+
+        "_metadata": {
+            "source": "Yahoo Finance",
+            "as_of": prices.index[-1].isoformat(),
+        },
     }

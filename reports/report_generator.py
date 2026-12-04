@@ -1,11 +1,30 @@
 import json
-from datetime import datetime
+import math
+import os
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
+
+from data.market_snapshot import build_market_snapshot
+from data.spacex_news import get_spacex_news
+from reports.run_store import DEFAULT_DB_FILENAME, ResearchRunStore
+
+
+def _json_safe(value):
+    """Replace non-finite floats so generated reports remain valid JSON."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 class ReportGenerator:
     def __init__(self, output_dir="reports/output"):
         self.output_dir = Path(output_dir)
+        self.run_store = ResearchRunStore(self.output_dir / DEFAULT_DB_FILENAME)
 
         self.output_dir.mkdir(
             parents=True,
@@ -401,14 +420,15 @@ class ReportGenerator:
         output
     ):
         report_payload = {
-            "generated_at": (
-                datetime.now().isoformat()
-            ),
+            "run_id": os.getenv("RESEARCH_JOB_ID") or str(uuid4()),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
             "platform": (
                 "AI Multi-Agent Financial Research Platform"
             ),
             "version": "1.0",
             "report": output,
+            "market_snapshot": build_market_snapshot(output.get("agents", [])),
+            "spacex_news": get_spacex_news(),
         }
 
         filename = (
@@ -416,17 +436,17 @@ class ReportGenerator:
             / "latest_market_report.json"
         )
 
-        with open(
-            filename,
-            "w",
-            encoding="utf-8"
-        ) as file:
-            json.dump(
-                report_payload,
-                file,
-                indent=4,
-                ensure_ascii=False,
-                default=str,
-            )
-
+        report_json = json.dumps(
+            _json_safe(report_payload),
+            indent=4,
+            ensure_ascii=False,
+            allow_nan=False,
+            default=str,
+        )
+        self.run_store.save(
+            run_id=report_payload["run_id"],
+            generated_at=report_payload["generated_at"],
+            report_json=report_json,
+        )
+        filename.write_text(report_json, encoding="utf-8")
         return filename

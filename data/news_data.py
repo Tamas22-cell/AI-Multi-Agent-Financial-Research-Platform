@@ -97,7 +97,7 @@ def get_news_data():
                 headlines.append({
                     "category": category,
                     "title": title,
-                    "source": source_name,
+                    "source": source_name or "Google News RSS",
                     "published": _parse_entry_date(
                         entry
                     ),

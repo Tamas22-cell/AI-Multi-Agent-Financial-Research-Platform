@@ -1,12 +1,13 @@
 import yfinance as yf
 
 
-def get_technical_data(ticker="BTC-USD"):
+def get_technical_data(ticker="BTC-USD", history=None):
     try:
-        history = yf.Ticker(ticker).history(
-            period="6mo",
-            interval="1d"
-        )
+        if history is None:
+            history = yf.Ticker(ticker).history(
+                period="6mo",
+                interval="1d"
+            )
 
         if history.empty or len(history) < 60:
             return {
@@ -164,6 +165,11 @@ def get_technical_data(ticker="BTC-USD"):
                 float(price_7d_change),
                 2
             ),
+
+            "_metadata": {
+                "source": "Yahoo Finance",
+                "as_of": close.index[-1].isoformat(),
+            },
         }
 
     except Exception as error:

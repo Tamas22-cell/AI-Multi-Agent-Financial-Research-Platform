@@ -2,8 +2,8 @@ from data.crypto_data import get_crypto_data
 
 
 class CryptoAgent:
-    def analyze(self):
-        crypto_data = get_crypto_data()
+    def analyze(self, data=None):
+        crypto_data = get_crypto_data() if data is None else data
 
         if not crypto_data:
             return {

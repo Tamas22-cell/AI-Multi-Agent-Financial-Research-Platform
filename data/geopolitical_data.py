@@ -61,9 +61,15 @@ def get_geopolitical_data():
 
                 seen.add(key)
 
+                try:
+                    publisher = entry.get("source", {}).get("title")
+                except Exception:
+                    publisher = None
+
                 headlines.append({
                     "category": category,
                     "title": title,
+                    "source": publisher or "Google News RSS",
                     "published": _parse_date(entry),
                     "link": entry.get("link"),
                 })

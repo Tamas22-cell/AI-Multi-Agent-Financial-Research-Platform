@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="Research-only multi-agent financial intelligence platform with nine specialist agents, consensus analysis and forward evaluation.">
+  <title>AI Multi-Agent Financial Research Platform</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1020;--panel:#111a2e;--line:#25324a;--text:#edf3ff;--muted:#aab8cf;--accent:#69e0c2;--blue:#85a9ff}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -10%,#20345a 0,transparent 46%),var(--bg);color:var(--text);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:1080px;margin:auto;padding:56px 24px 48px}.eyebrow{color:var(--accent);font-size:.78rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+    h1{max-width:800px;margin:16px 0;font-size:clamp(2.4rem,6vw,4.7rem);line-height:1.04;letter-spacing:-.045em}.lead{max-width:720px;color:var(--muted);font-size:1.15rem}
+    .status{display:inline-flex;align-items:center;gap:10px;margin:24px 0 34px;padding:10px 15px;border:1px solid var(--line);border-radius:999px;background:#111a2e;color:var(--muted);font-size:.9rem}.dot{width:9px;height:9px;border-radius:50%;background:#ffbf69}.dot.ok{background:var(--accent);box-shadow:0 0 14px #69e0c277}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#131e34,#0e1628)}.card h3{margin:0 0 6px;font-size:1rem}.card p{margin:0;color:var(--muted);font-size:.9rem}
+    .section-title{margin:40px 0 16px;font-size:1.35rem}.note{margin-top:24px;padding:18px 20px;border-left:3px solid var(--blue);border-radius:8px;background:#111a2e;color:var(--muted)}
+    .viewer{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#131e34,#0e1628)}
+    .upload-row{display:flex;align-items:center;flex-wrap:wrap;gap:14px}.file-label{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #47618c;border-radius:10px;background:#1a2a46;color:var(--text);font-weight:650;cursor:pointer}.file-label:hover{border-color:var(--accent)}input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}.file-name,.privacy{color:var(--muted);font-size:.88rem}.privacy{margin:12px 0 0}
+    .feedback{margin:14px 0 0;color:var(--muted);font-size:.92rem}.feedback.error{color:#ff9e9e}.report{margin-top:22px}.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}.metric{padding:14px;border:1px solid var(--line);border-radius:12px;background:#0d1526}.metric-label{color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}.metric-value{margin-top:4px;font-size:1.1rem;font-weight:700;overflow-wrap:anywhere}
+    .report-meta{margin:0 0 18px;color:var(--muted);font-size:.86rem}.agent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.agent-card{padding:17px;border:1px solid var(--line);border-radius:13px;background:#0d1526}.agent-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.agent-name{font-weight:750;text-transform:uppercase;letter-spacing:.04em}.signal{padding:3px 9px;border-radius:999px;background:#26344c;color:#d7e4ff;font-size:.73rem;font-weight:750;text-transform:uppercase}.signal.bullish{background:#123d38;color:#8ef0d2}.signal.bearish{background:#482a36;color:#ffb1ba}.agent-summary{margin:10px 0;color:var(--muted);font-size:.9rem}.evidence{margin:10px 0 0;padding:0;list-style:none}.evidence li{padding:8px 0;border-top:1px solid #202c41;color:#c5d0e3;font-size:.82rem;overflow-wrap:anywhere}.evidence a{color:var(--accent);font-weight:650}
+    footer{margin-top:36px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:.85rem}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+    @media(max-width:760px){main{padding-top:38px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.grid,.agent-grid{grid-template-columns:1fr}footer{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">Research-only intelligence system</div>
+    <h1>AI Multi-Agent<br>Financial Research</h1>
+    <p class="lead">Nine specialist agents assess markets independently. A central orchestrator combines their evidence, risk signals and confidence into a transparent research view.</p>
+    <div class="status"><span class="dot" id="health-dot"></span><span id="health-text">Checking preview service…</span></div>
+
+    <h2 class="section-title">Open the latest research report</h2>
+    <section class="viewer" aria-label="Local research report viewer">
+      <div class="upload-row">
+        <label class="file-label" for="report-file">Choose report JSON</label>
+        <input id="report-file" type="file" accept=".json,application/json">
+        <span class="file-name" id="file-name">No report selected</span>
+      </div>
+      <p class="privacy">The file is read in this browser only. It is not uploaded to Vercel or sent to a server.</p>
+      <p class="feedback" id="feedback" aria-live="polite">Choose <code>reports/output/latest_market_report.json</code> from your project folder.</p>
+      <details>
+        <summary>Connect to the research API</summary>
+        <label>API URL <input id="research-url" type="url" placeholder="https://your-backend.example"></label>
+        <label>Access token <input id="research-token" type="password" autocomplete="off"></label>
+        <button id="load-research" type="button">Load latest report</button>
+        <button id="start-research" type="button">Run research</button>
+        <p id="research-status" class="feedback" aria-live="polite"></p>
+      </details>
+      <div class="report" id="report" hidden></div>
+    </section>
+
+    <h2 class="section-title">Nine specialist agents</h2>
+    <section class="grid" aria-label="Research agents">
+      <article class="card"><h3>Macro</h3><p>Rates, dollar strength and broad market conditions.</p></article>
+      <article class="card"><h3>Equities</h3><p>Index breadth, technology leaders and relative strength.</p></article>
+      <article class="card"><h3>Crypto</h3><p>Bitcoin, Ethereum and market participation.</p></article>
+      <article class="card"><h3>On-chain</h3><p>Network activity and blockchain-native evidence.</p></article>
+      <article class="card"><h3>Derivatives</h3><p>Funding, open interest and positioning pressure.</p></article>
+      <article class="card"><h3>Technical</h3><p>Momentum, trend structure and technical indicators.</p></article>
+      <article class="card"><h3>Financial news</h3><p>Headline sentiment and event concentration.</p></article>
+      <article class="card"><h3>Geopolitical</h3><p>Conflict, sanctions, energy and policy risks.</p></article>
+      <article class="card"><h3>Portfolio risk</h3><p>Volatility, correlation and drawdown conditions.</p></article>
+    </section>
+
+    <div class="note"><strong>Current preview scope:</strong> the page displays a report you select from your local project. The research engine still runs from the Python CLI; web-triggered research and trading are not enabled.</div>
+    <footer><span>Signals are experimental research, not investment advice.</span><a href="https://github.com/Tamas22-cell/AI-Multi-Agent-Financial-Research-Platform">View source on GitHub ↗</a></footer>
+  </main>
+  <script>
+    const fileInput = document.getElementById("report-file");
+    const feedback = document.getElementById("feedback");
+    const reportRoot = document.getElementById("report");
+    const fileName = document.getElementById("file-name");
+
+    function addText(parent, tag, className, value) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      element.textContent = value == null ? "—" : String(value);
+      parent.appendChild(element);
+      return element;
+    }
+
+    function metric(parent, label, value) {
+      const card = document.createElement("div");
+      card.className = "metric";
+      addText(card, "div", "metric-label", label);
+      addText(card, "div", "metric-value", value);
+      parent.appendChild(card);
+    }
+
+    function requireText(value, path) {
+      if (typeof value !== "string" || !value.trim()) {
+        throw new Error(path + ": expected non-empty text.");
+      }
+    }
+
+    function requireNumber(value, path, max) {
+      if (!Number.isFinite(value) || value < 0 || value > max) {
+        throw new Error(path + ": expected a number between 0 and " + max + ".");
+      }
+    }
+
+    function isObject(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function validateReport(payload) {
+      const wrapped = isObject(payload) && Object.hasOwn(payload, "report");
+      const report = wrapped ? payload.report : payload;
+      const path = wrapped ? "report" : "root";
+      if (!isObject(report)) throw new Error(path + ": expected a report object.");
+
+      requireText(report.decision ?? report.final_decision, path + ".decision");
+      requireText(report.market_regime, path + ".market_regime");
+      requireNumber(report.market_score, path + ".market_score", 1);
+      requireNumber(report.average_confidence, path + ".average_confidence", 1);
+      requireNumber(report.consensus_strength, path + ".consensus_strength", 100);
+      if (!Array.isArray(report.agents) || report.agents.length === 0) {
+        throw new Error(path + ".agents: expected a non-empty list.");
+      }
+
+      report.agents.forEach((agent, index) => {
+        const agentPath = path + ".agents[" + index + "]";
+        if (!isObject(agent)) throw new Error(agentPath + ": expected an agent object.");
+        requireText(agent.agent, agentPath + ".agent");
+        if (typeof agent.signal !== "string" ||
+            !["bullish", "neutral", "bearish"].includes(agent.signal.toLowerCase())) {
+          throw new Error(agentPath + ".signal: expected bullish, neutral or bearish.");
+        }
+        requireNumber(agent.score, agentPath + ".score", 1);
+        requireNumber(agent.confidence, agentPath + ".confidence", 1);
+      });
+      return report;
+    }
+
+    function renderMarketContext(payload) {
+      if (Array.isArray(payload.market_snapshot)) {
+        addText(reportRoot, "h3", "section-title", "Daily market snapshot");
+        const list = addText(reportRoot, "ul", "evidence");
+        for (const quote of payload.market_snapshot) {
+          if (!isObject(quote)) continue;
+          const details = Number.isFinite(quote.price)
+            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, quote.as_of, quote.freshness]
+            : ["Daily data unavailable"];
+          addText(list, "li", "", [quote.symbol, ...details].join(" · "));
+        }
+      }
+
+      const news = payload.spacex_news;
+      if (!isObject(news) || !Array.isArray(news.items)) return;
+      addText(reportRoot, "h3", "section-title", "SpaceX news and events");
+      const list = addText(reportRoot, "ul", "evidence");
+      if (news.items.length === 0) {
+        addText(list, "li", "", news.status === "unavailable" ? "News feed unavailable." : "No dated headlines found.");
+      }
+      for (const item of news.items) {
+        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\/\//i.test(item.link)) continue;
+        const row = addText(list, "li", "");
+        const link = addText(row, "a", "", item.title);
+        link.href = item.link;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        addText(row, "span", "", " · " + item.source + " · " + item.published);
+      }
+    }
+
+    function renderReport(payload) {
+      const report = validateReport(payload);
+
+      reportRoot.replaceChildren();
+      const metrics = document.createElement("div");
+      metrics.className = "metrics";
+      metric(metrics, "Decision", report.decision ?? report.final_decision);
+      metric(metrics, "Market regime", report.market_regime);
+      metric(metrics, "Market score", report.market_score.toFixed(2));
+      metric(metrics, "Avg. confidence", report.average_confidence.toFixed(2));
+      metric(metrics, "Consensus", report.consensus_strength.toFixed(1) + "%");
+      reportRoot.appendChild(metrics);
+
+      const generatedAt = payload.generated_at || report.generated_at || "timestamp not included";
+      addText(reportRoot, "p", "report-meta", "Generated: " + generatedAt + " · Agents: " + report.agents.length);
+
+      const agentGrid = document.createElement("div");
+      agentGrid.className = "agent-grid";
+      for (const agent of report.agents) {
+        const card = document.createElement("article");
+        card.className = "agent-card";
+        const head = document.createElement("div");
+        head.className = "agent-head";
+        addText(head, "span", "agent-name", agent.agent);
+        const signal = agent.signal.toLowerCase();
+        addText(head, "span", "signal " + (["bullish", "bearish"].includes(signal) ? signal : ""), signal);
+        card.appendChild(head);
+        addText(card, "p", "agent-summary", agent.summary || "No summary in this report.");
+
+        const evidenceList = document.createElement("ul");
+        evidenceList.className = "evidence";
+        const evidenceObject = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? agent.evidence : {};
+        const metadata = evidenceObject._metadata && typeof evidenceObject._metadata === "object" ? evidenceObject._metadata : {};
+        const globalMetadata = metadata.source ? metadata : {};
+        const evidence = Object.entries(evidenceObject)
+          .filter(([key]) => key !== "_metadata")
+          .sort((a, b) => Number(Array.isArray(b[1])) - Number(Array.isArray(a[1])));
+        let rows = 0;
+        for (const [key, details] of evidence) {
+          if (Array.isArray(details)) {
+            for (const item of details) {
+              if (!item || typeof item !== "object") continue;
+              let title = String(item.title || item.headline || "News item");
+              const source = String(item.source || item.publisher || "source not included");
+              const asOf = item.published || item.as_of || "timestamp not supplied";
+              for (const separator of [" - ", " – ", " — ", " | "]) {
+                const suffix = separator + source;
+                if (title.toLowerCase().endsWith(suffix.toLowerCase())) {
+                  title = title.slice(0, -suffix.length).trim();
+                  break;
+                }
+              }
+              const row = document.createElement("li");
+              const link = typeof item.link === "string" ? item.link : "";
+              if (/^https?:\/\//i.test(link)) {
+                const headlineLink = document.createElement("a");
+                headlineLink.href = link;
+                headlineLink.target = "_blank";
+                headlineLink.rel = "noopener noreferrer";
+                headlineLink.textContent = title;
+                row.appendChild(headlineLink);
+              } else {
+                row.textContent = title;
+              }
+              const attribution = document.createElement("span");
+              attribution.textContent = " · " + source + " · " + asOf;
+              row.appendChild(attribution);
+              evidenceList.appendChild(row);
+              rows += 1;
+              if (rows >= 8) break;
+            }
+          } else if (details && typeof details === "object") {
+            const fieldMetadata = metadata[key] && typeof metadata[key] === "object" ? metadata[key] : {};
+            const source = details.source || fieldMetadata.source || globalMetadata.source || "derived metric";
+            const asOf = details.as_of || details.timestamp || fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
+            const values = Object.entries(details)
+              .filter(([field, value]) => !["source", "as_of", "timestamp", "freshness"].includes(field) && (typeof value === "number" || typeof value === "string"))
+              .slice(0, 3)
+              .map(([field, value]) => field + "=" + value)
+              .join(" · ");
+            const row = document.createElement("li");
+            const freshnessLabel = details.freshness === "stale" ? " · Stale daily data"
+              : details.freshness === "unknown" ? " · Freshness unknown" : "";
+            row.textContent = key + " · " + source + " · " + asOf + freshnessLabel + (values ? " · " + values : "");
+            evidenceList.appendChild(row);
+            rows += 1;
+          } else if (details != null) {
+            const fieldMetadata = metadata[key] && typeof metadata[key] === "object" ? metadata[key] : {};
+            const source = fieldMetadata.source || globalMetadata.source || "derived metric";
+            const asOf = fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
+            const row = document.createElement("li");
+            row.textContent = key + " · " + source + " · " + asOf + " · value " + details;
+            evidenceList.appendChild(row);
+            rows += 1;
+          }
+          if (rows >= 8) break;
+        }
+        if (rows === 0) addText(evidenceList, "li", "", "No source evidence is available in this report.");
+        card.appendChild(evidenceList);
+        agentGrid.appendChild(card);
+      }
+      reportRoot.appendChild(agentGrid);
+      renderMarketContext(payload);
+      reportRoot.hidden = false;
+    }
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      fileName.textContent = file.name;
+      feedback.className = "feedback";
+      feedback.textContent = "Reading report locally…";
+      reportRoot.hidden = true;
+      try {
+        const payload = JSON.parse(await file.text());
+        renderReport(payload);
+        feedback.textContent = "Report loaded locally. No file was uploaded.";
+      } catch (error) {
+        feedback.className = "feedback error";
+        feedback.textContent = error instanceof Error ? error.message : "Could not read this report.";
+      }
+    });
+
+    const researchStatus = document.getElementById("research-status");
+    const loadResearch = document.getElementById("load-research");
+    const startResearch = document.getElementById("start-research");
+
+    async function useResearchApi(start) {
+      loadResearch.disabled = true;
+      startResearch.disabled = true;
+      try {
+        const url = new URL(document.getElementById("research-url").value.trim() || window.location.origin);
+        const token = document.getElementById("research-token").value.trim();
+        const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+        if (!token || (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+            url.username || url.password) {
+          throw new Error("Enter an HTTPS API URL and an access token.");
+        }
+
+        async function request(path, method = "GET") {
+          const response = await fetch(url.origin + path, {
+            method, headers: { Authorization: "Bearer " + token }, redirect: "error",
+            signal: AbortSignal.timeout(15000)
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            throw new Error(typeof payload.detail === "string" ? payload.detail :
+              payload.detail?.message || "Research API error (" + response.status + ").");
+          }
+          return payload;
+        }
+
+        researchStatus.textContent = "Connecting to research API…";
+        let reportPath = "/reports/latest";
+        if (start) {
+          const job = await request("/runs", "POST");
+          const runId = encodeURIComponent(job.run_id);
+          reportPath = "/reports/" + runId;
+          let state = job;
+          for (let attempt = 0; attempt < 215 && ["queued", "running"].includes(state.status); attempt++) {
+            researchStatus.textContent = "Research " + state.status + " · " + job.run_id;
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            state = await request("/runs/" + runId);
+          }
+          if (state.status !== "completed") {
+            throw new Error(state.error || "Research is still running. Load the latest report after it finishes.");
+          }
+        }
+        renderReport(await request(reportPath));
+        researchStatus.textContent = "Stored research report loaded.";
+      } catch (error) {
+        researchStatus.textContent = error.message || "Could not connect to the research API.";
+      } finally {
+        loadResearch.disabled = false;
+        startResearch.disabled = false;
+      }
+    }
+
+    loadResearch.addEventListener("click", () => useResearchApi(false));
+    startResearch.addEventListener("click", () => useResearchApi(true));
+
+    fetch("/api").then(response => {
+      if (!response.ok) throw new Error("Health check failed");
+      return response.json();
+    }).then(data => {
+      document.getElementById("health-dot").classList.add("ok");
+      document.getElementById("health-text").textContent = "Preview service online · " + data.agents + " agents · research-only";
+    }).catch(() => {
+      document.getElementById("health-text").textContent = "Preview page loaded · health endpoint unavailable";
+    });
+  </script>
+</body>
+</html>

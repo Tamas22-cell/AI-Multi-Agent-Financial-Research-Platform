@@ -169,6 +169,7 @@ The Stock Agent evaluates:
 - QQQ
 - DIA
 - IWM
+- GOOGL (Alphabet)
 - NVDA
 - AAPL
 - MSFT
@@ -630,10 +631,17 @@ The final research output includes agent-level validation and detailed crypto de
 
 The current platform uses data from sources including:
 
-- Yahoo Finance / yfinance
+- Twelve Data (optional, for BTC, ETH, GOOGL, NVDA and AAPL when configured)
+- Yahoo Finance / yfinance (default and fallback)
 - Binance Futures
 - Blockchain.com
 - Google News RSS
+
+### Optional Twelve Data configuration
+
+Set `TWELVE_DATA_API_KEY` in the environment where `main.py` runs. The key is read by the backend data collector and must not be committed to Git or placed in frontend configuration. With no key, existing Yahoo Finance collection continues unchanged. If a Twelve Data request fails, the affected asset falls back to Yahoo Finance and the source is included in the evidence.
+
+The Basic plan is for personal or internal use. Confirm the provider's data license before displaying or redistributing quotes in a public or commercial product.
 
 The architecture is modular, allowing additional providers and alternative datasets to be integrated later.
 
@@ -802,3 +810,34 @@ Market signals and historical evaluation do not guarantee future performance.
 Independent project focused on:
 
 **Artificial Intelligence • Multi-Agent Systems • Financial Research • Crypto Market Intelligence • Python • Quantitative Analysis**
+
+
+---
+
+# Historical Walk-Forward Backtest
+
+Run the exploratory historical replay for price-based agents:
+
+```powershell
+python historical_backtest.py
+```
+
+The period and an estimated cost per side can be set explicitly, for example:
+
+```powershell
+python historical_backtest.py --period 2y --cost-bps-per-side 10
+```
+
+The cost option applies the chosen basis-point cost at each entry and exit. It defaults to zero because actual venue costs were not provided.
+
+The replay uses historical Yahoo Finance data and the existing Macro, Stock, Crypto, and Technical agent rules. At each historical signal date, it builds inputs only from data available on or before that date, then evaluates later SPY or BTC-USD closes using the same movement thresholds and horizons as the live evaluator.
+
+Results are written to `reports/output/historical_backtest.json`. The summary reports threshold-based classification accuracy, directional signal coverage, directional sign hit rate, thresholded directional accuracy, the benchmark's average return, and average gross directional return. Sign hit rate checks whether a bullish/bearish signal matches the positive/negative benchmark return and ignores exactly zero returns. Thresholded directional accuracy applies the same three-class movement thresholds as evaluation.py. Coverage is the share of evaluated signals that are bullish/bearish. For gross directional return, bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x. It excludes fees, slippage, funding, position sizing, and portfolio constraints, so it is not realized or investable performance. Daily 7-day and 30-day signal windows overlap, so their averages are not independent trades. The summary also reports a separate non-overlapping hypothetical sequence for each horizon: it enters bullish/bearish signals, holds until the selected horizon ends, skips new signals during an open position, and stays in cash for neutral signals. It reports trade count, strategy gross and net compounded returns, a buy-and-hold benchmark compounded over the same selected trade windows, net excess versus that gross benchmark, and maximum drawdown marked at daily closes while positions are open. The cost setting affects strategy entry and exit only; the benchmark stays gross. Funding, position sizing, and portfolio constraints are excluded, so results remain hypothetical and are not realized or investable performance. This exploratory analysis does not change `signal_history.json` or the live leaderboard. The current ticker set also creates survivorship bias. The Risk Agent is excluded because it assesses portfolio risk rather than predicting benchmark direction; it needs a separate, validated forward risk-state target. On-chain, derivatives, financial news, and geopolitical agents are excluded until their historical inputs can be replayed from reliable archives.
+
+## Stored reports and research API
+
+Install dependencies with `python -m pip install -r requirements.txt`. Set the server environment variable `RESEARCH_API_TOKEN` to a strong private value. Run one worker with `python -m uvicorn research_server:app --workers 1`. For a hosted frontend, set `RESEARCH_WEB_ORIGINS` to the exact allowed frontend origin(s), comma separated.
+
+Use the preview's **Connect to the research API** panel with the backend URL and the access token. The API supports starting a run (`POST /runs`), checking its state (`GET /runs/{run_id}`), and reading stored reports (`GET /reports`, `GET /reports/latest`, `GET /reports/{run_id}`). The SQLite database and server job logs are stored under `reports/output/`. Use a persistent volume for this directory in a hosted deployment.
+
+To import an archived research report, run `python -m reports.import_research path/to/report.json`. Legacy timestamps without a timezone are interpreted in the importing machine's local timezone.

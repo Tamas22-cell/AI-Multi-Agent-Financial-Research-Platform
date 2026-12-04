@@ -2,8 +2,8 @@ from data.macro_data import get_macro_data
 
 
 class MacroAgent:
-    def analyze(self):
-        macro_data = get_macro_data()
+    def analyze(self, data=None):
+        macro_data = get_macro_data() if data is None else data
 
         if not macro_data or "error" in macro_data:
             return {
