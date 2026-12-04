@@ -36,7 +36,7 @@ def _classify_article(article):
     return (result if finance else None), (result if geopolitical else None)
 
 
-def fetch_historical_headlines(start_date, end_date):
+def fetch_historical_headlines(start_date, end_date, progress_callback=None):
     """Fetch one dated batch per day; data is clamped to GDELT's recent archive."""
     archive_start = end_date - timedelta(days=ARCHIVE_DAYS - 1)
     effective_start = max(start_date, archive_start)
@@ -58,6 +58,8 @@ def fetch_historical_headlines(start_date, end_date):
     if effective_start > end_date:
         return result
 
+    total_days = (end_date - effective_start).days + 1
+    completed_days = 0
     current = effective_start
     while current <= end_date:
         day = current.isoformat()
@@ -92,6 +94,9 @@ def fetch_historical_headlines(start_date, end_date):
                     result["geopolitical"][day].append(geopolitical)
         except (requests.RequestException, ValueError, TypeError) as error:
             result["coverage"]["errors"][day] = str(error)
+        completed_days += 1
+        if progress_callback and (completed_days % 10 == 0 or completed_days == total_days):
+            progress_callback(completed_days, total_days, day)
         current += timedelta(days=1)
     return result
 
