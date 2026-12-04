@@ -79,26 +79,62 @@
       parent.appendChild(card);
     }
 
-    function formatNumber(value, digits = 2) {
-      const number = Number(value);
-      return Number.isFinite(number) ? number.toFixed(digits) : "—";
+    function requireText(value, path) {
+      if (typeof value !== "string" || !value.trim()) {
+        throw new Error(path + ": expected non-empty text.");
+      }
+    }
+
+    function requireNumber(value, path, max) {
+      if (!Number.isFinite(value) || value < 0 || value > max) {
+        throw new Error(path + ": expected a number between 0 and " + max + ".");
+      }
+    }
+
+    function isObject(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function validateReport(payload) {
+      const wrapped = isObject(payload) && Object.hasOwn(payload, "report");
+      const report = wrapped ? payload.report : payload;
+      const path = wrapped ? "report" : "root";
+      if (!isObject(report)) throw new Error(path + ": expected a report object.");
+
+      requireText(report.decision ?? report.final_decision, path + ".decision");
+      requireText(report.market_regime, path + ".market_regime");
+      requireNumber(report.market_score, path + ".market_score", 1);
+      requireNumber(report.average_confidence, path + ".average_confidence", 1);
+      requireNumber(report.consensus_strength, path + ".consensus_strength", 100);
+      if (!Array.isArray(report.agents) || report.agents.length === 0) {
+        throw new Error(path + ".agents: expected a non-empty list.");
+      }
+
+      report.agents.forEach((agent, index) => {
+        const agentPath = path + ".agents[" + index + "]";
+        if (!isObject(agent)) throw new Error(agentPath + ": expected an agent object.");
+        requireText(agent.agent, agentPath + ".agent");
+        if (typeof agent.signal !== "string" ||
+            !["bullish", "neutral", "bearish"].includes(agent.signal.toLowerCase())) {
+          throw new Error(agentPath + ".signal: expected bullish, neutral or bearish.");
+        }
+        requireNumber(agent.score, agentPath + ".score", 1);
+        requireNumber(agent.confidence, agentPath + ".confidence", 1);
+      });
+      return report;
     }
 
     function renderReport(payload) {
-      const report = payload && payload.report ? payload.report : payload;
-      if (!report || !Array.isArray(report.agents)) {
-        throw new Error("The selected JSON does not contain a report with an agents list.");
-      }
+      const report = validateReport(payload);
 
       reportRoot.replaceChildren();
-      reportRoot.hidden = false;
       const metrics = document.createElement("div");
       metrics.className = "metrics";
-      metric(metrics, "Decision", report.decision || report.final_decision);
+      metric(metrics, "Decision", report.decision ?? report.final_decision);
       metric(metrics, "Market regime", report.market_regime);
-      metric(metrics, "Market score", formatNumber(report.market_score));
-      metric(metrics, "Avg. confidence", formatNumber(report.average_confidence));
-      metric(metrics, "Consensus", report.consensus_strength == null ? "—" : formatNumber(report.consensus_strength, 1) + "%");
+      metric(metrics, "Market score", report.market_score.toFixed(2));
+      metric(metrics, "Avg. confidence", report.average_confidence.toFixed(2));
+      metric(metrics, "Consensus", report.consensus_strength.toFixed(1) + "%");
       reportRoot.appendChild(metrics);
 
       const generatedAt = payload.generated_at || report.generated_at || "timestamp not included";
@@ -111,8 +147,8 @@
         card.className = "agent-card";
         const head = document.createElement("div");
         head.className = "agent-head";
-        addText(head, "span", "agent-name", agent.agent || "Agent");
-        const signal = String(agent.signal || "neutral").toLowerCase();
+        addText(head, "span", "agent-name", agent.agent);
+        const signal = agent.signal.toLowerCase();
         addText(head, "span", "signal " + (["bullish", "bearish"].includes(signal) ? signal : ""), signal);
         card.appendChild(head);
         addText(card, "p", "agent-summary", agent.summary || "No summary in this report.");
@@ -188,6 +224,7 @@
         agentGrid.appendChild(card);
       }
       reportRoot.appendChild(agentGrid);
+      reportRoot.hidden = false;
     }
 
     fileInput.addEventListener("change", async () => {
