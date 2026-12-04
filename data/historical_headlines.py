@@ -74,6 +74,10 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "archive_days": ARCHIVE_DAYS,
             "query_families": list(QUERY_FAMILIES),
             "max_records_per_query": MAX_RECORDS_PER_QUERY,
+            "effective_days": 0,
+            "total_queries": 0,
+            "unique_articles_by_agent": {"news": 0, "geopolitical": 0},
+            "truncated_query_count": 0,
             "truncated_days": [],
             "truncated_queries": [],
             "errors": {},
@@ -160,6 +164,13 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             ):
                 progress_callback(completed_days, len(days), day)
 
+    result["coverage"]["effective_days"] = len(days)
+    result["coverage"]["total_queries"] = len(days) * len(QUERY_FAMILIES)
+    result["coverage"]["truncated_query_count"] = len(result["coverage"]["truncated_queries"])
+    result["coverage"]["unique_articles_by_agent"] = {
+        "news": sum(len(rows) for rows in result["news"].values()),
+        "geopolitical": sum(len(rows) for rows in result["geopolitical"].values()),
+    }
     result["coverage"]["truncated_queries"].sort()
     result["coverage"]["truncated_days"] = sorted({
         item.split(":", 1)[0] for item in result["coverage"]["truncated_queries"]
