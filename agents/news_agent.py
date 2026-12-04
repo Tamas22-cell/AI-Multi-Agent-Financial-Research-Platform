@@ -2,8 +2,8 @@ from data.news_data import get_news_data
 
 
 class NewsAgent:
-    def analyze(self):
-        news_data = get_news_data()
+    def analyze(self, data=None):
+        news_data = get_news_data() if data is None else data
 
         if (
             not news_data
