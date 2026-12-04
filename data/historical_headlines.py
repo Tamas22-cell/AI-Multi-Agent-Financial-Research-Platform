@@ -3,7 +3,7 @@
 This is a best-effort search index, not a complete or licensed news archive.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import feedparser
 import requests
@@ -12,13 +12,15 @@ import requests
 API_URL = "https://news.google.com/rss/search"
 SOURCE_NAME = "Google News RSS date-filtered search"
 ARCHIVE_DAYS = 90
-MAX_RECORDS_PER_DAY = 100
-SEARCH_TERMS = (
-    "bitcoin OR crypto OR markets OR stocks OR inflation OR Fed OR rates "
-    "OR war OR conflict OR sanctions OR tariffs OR oil OR energy OR geopolitics"
-)
-FINANCE_TERMS = ("bitcoin", "crypto", "market", "stock", "fed", "inflation", "rate", "economy", "earnings")
-GEO_TERMS = ("war", "conflict", "sanction", "tariff", "attack", "military", "oil", "energy", "ceasefire", "geopolit")
+MAX_RECORDS_PER_QUERY = 100
+QUERY_FAMILIES = {
+    "crypto": "bitcoin OR crypto OR ethereum OR \"digital assets\"",
+    "equities": "stocks OR equities OR Nasdaq OR \"S&P 500\" OR earnings",
+    "macro": "\"Federal Reserve\" OR Fed OR inflation OR \"interest rates\" OR Treasury OR dollar OR economy OR oil OR energy",
+    "geopolitical": "war OR conflict OR sanctions OR tariff OR attack OR military OR ceasefire OR geopolitics OR blockade OR invasion OR missile OR \"trade war\"",
+}
+FINANCE_TERMS = ("bitcoin", "crypto", "ethereum", "market", "stock", "equity", "nasdaq", "s&p 500", "fed", "inflation", "rate", "economy", "earnings", "treasury", "dollar")
+GEO_TERMS = ("war", "conflict", "sanction", "tariff", "attack", "military", "missile", "blockade", "invasion", "energy", "oil", "ceasefire", "geopolit", "trade war")
 
 
 def _parse_published(entry):
@@ -49,8 +51,15 @@ def _classify_article(article):
     return (result if finance else None), (result if geopolitical else None)
 
 
+def _article_key(article):
+    link = article.get("link")
+    if link:
+        return str(link).strip().lower()
+    return (str(article.get("title", "")).strip().lower(), article.get("published"))
+
+
 def fetch_historical_headlines(start_date, end_date, progress_callback=None):
-    """Fetch one date-bounded RSS search per day, retaining publication timestamps."""
+    """Fetch date-bounded, topic-specific RSS searches and merge duplicate stories."""
     archive_start = end_date - timedelta(days=ARCHIVE_DAYS - 1)
     effective_start = max(start_date, archive_start)
     result = {
@@ -63,8 +72,10 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "effective_start": effective_start.isoformat(),
             "effective_end": end_date.isoformat(),
             "archive_days": ARCHIVE_DAYS,
-            "max_records_per_day": MAX_RECORDS_PER_DAY,
+            "query_families": list(QUERY_FAMILIES),
+            "max_records_per_query": MAX_RECORDS_PER_QUERY,
             "truncated_days": [],
+            "truncated_queries": [],
             "errors": {},
         },
         "news": {},
@@ -85,74 +96,74 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
     def fetch_day(item):
         current, day = item
         next_day = current + timedelta(days=1)
-        params = {
-            "q": (
-                f"({SEARCH_TERMS}) after:{current.isoformat()} "
-                f"before:{next_day.isoformat()}"
-            ),
-            "hl": "en-US",
-            "gl": "US",
-            "ceid": "US:en",
-        }
-        try:
-            response = requests.get(API_URL, params=params, timeout=(5, 12))
-            response.raise_for_status()
-            feed = feedparser.parse(response.content)
-            if not feed.entries and getattr(feed, "bozo", False):
-                raise ValueError(str(getattr(feed, "bozo_exception", "Invalid RSS response")))
+        news_by_key = {}
+        geopolitical_by_key = {}
+        truncated = []
+        errors = {}
+        for family, terms in QUERY_FAMILIES.items():
+            params = {
+                "q": f"({terms}) after:{current.isoformat()} before:{next_day.isoformat()}",
+                "hl": "en-US",
+                "gl": "US",
+                "ceid": "US:en",
+            }
+            try:
+                response = requests.get(API_URL, params=params, timeout=(5, 12))
+                response.raise_for_status()
+                feed = feedparser.parse(response.content)
+                if not feed.entries and getattr(feed, "bozo", False):
+                    raise ValueError(str(getattr(feed, "bozo_exception", "Invalid RSS response")))
 
-            articles = []
-            news_rows = []
-            geopolitical_rows = []
-            for entry in feed.entries:
-                title = str(entry.get("title", "")).strip()
-                published = _parse_published(entry)
-                if not title or published is None:
-                    continue
-                # Enforce the date window locally; the search operator alone is not
-                # trusted to keep every returned result within the requested day.
-                if not (current <= published.date() < next_day):
-                    continue
-                source_info = entry.get("source") or {}
-                article = {
-                    "title": title,
-                    "published": published.isoformat(),
-                    "source": source_info.get("title") if isinstance(source_info, dict) else None,
-                    "link": entry.get("link"),
-                }
-                articles.append(article)
-                finance, geopolitical = _classify_article(article)
-                if finance:
-                    news_rows.append(finance)
-                if geopolitical:
-                    geopolitical_rows.append(geopolitical)
-            return (
-                day,
-                news_rows,
-                geopolitical_rows,
-                len(feed.entries) >= MAX_RECORDS_PER_DAY,
-                None,
-            )
-        except (requests.RequestException, ValueError, TypeError) as error:
-            return day, [], [], False, str(error)
+                if len(feed.entries) >= MAX_RECORDS_PER_QUERY:
+                    truncated.append(f"{day}:{family}")
+
+                for entry in feed.entries:
+                    title = str(entry.get("title", "")).strip()
+                    published = _parse_published(entry)
+                    if not title or published is None:
+                        continue
+                    # Apply the date window locally; do not rely only on search operators.
+                    if not (current <= published.date() < next_day):
+                        continue
+                    source_info = entry.get("source") or {}
+                    article = {
+                        "title": title,
+                        "published": published.isoformat(),
+                        "source": source_info.get("title") if isinstance(source_info, dict) else None,
+                        "link": entry.get("link"),
+                    }
+                    finance, geopolitical = _classify_article(article)
+                    key = _article_key(article)
+                    if finance:
+                        news_by_key[key] = finance
+                    if geopolitical:
+                        geopolitical_by_key[key] = geopolitical
+            except (requests.RequestException, ValueError, TypeError) as error:
+                errors[f"{day}:{family}"] = str(error)
+
+        news_rows = sorted(news_by_key.values(), key=lambda row: (row.get("published") or "", row["title"].lower()))
+        geopolitical_rows = sorted(geopolitical_by_key.values(), key=lambda row: (row.get("published") or "", row["title"].lower()))
+        return day, news_rows, geopolitical_rows, truncated, errors
 
     completed_days = 0
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=6) as executor:
         futures = [executor.submit(fetch_day, item) for item in days]
         for future in as_completed(futures):
-            day, news_rows, geopolitical_rows, truncated, error = future.result()
+            day, news_rows, geopolitical_rows, truncated, errors = future.result()
             result["news"][day] = news_rows
             result["geopolitical"][day] = geopolitical_rows
-            if truncated:
-                result["coverage"]["truncated_days"].append(day)
-            if error:
-                result["coverage"]["errors"][day] = error
+            result["coverage"]["truncated_queries"].extend(truncated)
+            result["coverage"]["errors"].update(errors)
             completed_days += 1
             if progress_callback and (
                 completed_days % 10 == 0 or completed_days == len(days)
             ):
                 progress_callback(completed_days, len(days), day)
-    result["coverage"]["truncated_days"].sort()
+
+    result["coverage"]["truncated_queries"].sort()
+    result["coverage"]["truncated_days"] = sorted({
+        item.split(":", 1)[0] for item in result["coverage"]["truncated_queries"]
+    })
     return result
 
 

@@ -30,16 +30,22 @@ RSS_RESPONSE = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 class HistoricalHeadlineTest(TestCase):
-    def test_archive_maps_dated_articles_to_agent_topics_and_filters_future(self):
+    def test_topic_queries_merge_duplicates_and_filter_future_articles(self):
         response = Mock()
         response.content = RSS_RESPONSE
         with patch("data.historical_headlines.requests.get", return_value=response) as get_request:
             archive = fetch_historical_headlines(date(2026, 12, 3), date(2026, 12, 3))
+
+        self.assertEqual(get_request.call_count, 4)
         self.assertEqual(len(archive["news"]["2026-12-03"]), 1)
         self.assertEqual(len(archive["geopolitical"]["2026-12-03"]), 1)
-        self.assertIn("after:2026-12-03", get_request.call_args.kwargs["params"]["q"])
-        self.assertIn("before:2026-12-04", get_request.call_args.kwargs["params"]["q"])
+        self.assertTrue(all(
+            "after:2026-12-03" in call.kwargs["params"]["q"]
+            and "before:2026-12-04" in call.kwargs["params"]["q"]
+            for call in get_request.call_args_list
+        ))
         self.assertEqual(archive["coverage"]["errors"], {})
+        self.assertEqual(archive["coverage"]["truncated_days"], [])
 
     def test_as_of_window_excludes_future_days(self):
         data = {
