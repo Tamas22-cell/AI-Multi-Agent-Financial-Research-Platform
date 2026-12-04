@@ -187,3 +187,13 @@ def get_onchain_data():
         return {
             "error": f"On-chain data parsing failed: {error}"
         }
+
+
+def get_historical_onchain_data():
+    charts = {}
+    try:
+        for chart in ("hash-rate", "market-price", "n-transactions"):
+            charts[chart] = _get_chart(chart, "all")
+        return {"source": SOURCE_NAME, "charts": charts}
+    except requests.RequestException as error:
+        return {"source": SOURCE_NAME, "charts": {}, "error": str(error)}
