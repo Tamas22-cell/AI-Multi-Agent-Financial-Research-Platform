@@ -394,6 +394,26 @@ def _build_risk_input(histories, signal_date, lookback_days=90):
 
 def _future_risk_target(histories, signal_date, horizon_days):
     end_date = signal_date + timedelta(days=horizon_days)
+    if horizon_days <= 1:
+        daily_returns = []
+        for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
+            series = _close_series(histories.get(symbol))
+            start_price = _price_on_or_before(series, signal_date)
+            next_price = _price_on_or_after(series, signal_date + timedelta(days=1))
+            if start_price and next_price and next_price[0] > 0:
+                daily_returns.append(next_price[0] / start_price - 1)
+        if not daily_returns:
+            return None
+        avg_abs_return = sum(abs(value) for value in daily_returns) / len(daily_returns)
+        worst_return = min(daily_returns)
+        return {
+            "future_avg_volatility": None,
+            "future_worst_drawdown": round(worst_return, 4),
+            "future_avg_absolute_return": round(avg_abs_return, 4),
+            "high_risk": avg_abs_return >= 0.02 or worst_return <= -0.05,
+            "target_end_date": end_date.isoformat(),
+            "target_rule": "High risk if mean absolute next-trading-day cross-asset return >= 2% or any asset return <= -5%.",
+        }
     future = {}
     for symbol in ("SPY", "QQQ", "BTC-USD", "ETH-USD"):
         series = _close_series(histories.get(symbol))
@@ -409,7 +429,13 @@ def _future_risk_target(histories, signal_date, horizon_days):
     avg_vol = float((returns.std() * (252 ** 0.5)).mean())
     normalized = prices / prices.iloc[0]
     worst_dd = float(((normalized / normalized.cummax()) - 1).min().min())
-    return {"future_avg_volatility": round(avg_vol, 4), "future_worst_drawdown": round(worst_dd, 4), "high_risk": avg_vol >= 0.40 or abs(worst_dd) >= 0.15, "target_end_date": end_date.isoformat()}
+    return {
+        "future_avg_volatility": round(avg_vol, 4),
+        "future_worst_drawdown": round(worst_dd, 4),
+        "high_risk": avg_vol >= 0.40 or abs(worst_dd) >= 0.15,
+        "target_end_date": end_date.isoformat(),
+        "target_rule": "High risk if forward annualized cross-asset volatility >= 40% or forward worst drawdown <= -15%.",
+    }
 
 
 def _risk_horizon_summary(records):
@@ -422,7 +448,7 @@ def _risk_horizon_summary(records):
     fp = sum(p and not a for p, a in zip(predicted, actual))
     fn = sum(not p and a for p, a in zip(predicted, actual))
     tn = len(rows) - tp - fp - fn
-    return {"evaluated": len(rows), "accuracy_pct": round((tp + tn) / len(rows) * 100, 2), "high_risk_count": sum(actual), "predicted_high_risk_count": sum(predicted), "precision_pct": round(tp / (tp + fp) * 100, 2) if tp + fp else None, "recall_pct": round(tp / (tp + fn) * 100, 2) if tp + fn else None, "confusion_matrix": {"true_positive": tp, "false_positive": fp, "true_negative": tn, "false_negative": fn}, "label": "High risk if forward annualized cross-asset volatility >= 40% or forward worst drawdown <= -15%."}
+    return {"evaluated": len(rows), "accuracy_pct": round((tp + tn) / len(rows) * 100, 2), "high_risk_count": sum(actual), "predicted_high_risk_count": sum(predicted), "precision_pct": round(tp / (tp + fp) * 100, 2) if tp + fp else None, "recall_pct": round(tp / (tp + fn) * 100, 2) if tp + fn else None, "confusion_matrix": {"true_positive": tp, "false_positive": fp, "true_negative": tn, "false_negative": fn}, "label": evaluated[0]["target"].get("target_rule", "Forward cross-asset realized risk threshold.")}
 
 def run_backtest(period="2y", cost_bps_per_side=0.0):
     if cost_bps_per_side < 0:
