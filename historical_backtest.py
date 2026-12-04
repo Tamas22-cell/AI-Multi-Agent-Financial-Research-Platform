@@ -1041,7 +1041,9 @@ def main():
     )
     print("  Coverage limit: {}".format(coverage.get("coverage_type")))
     for agent_name, agent_stats in result["news_agents"].items():
-        print("  {} · dates={}".format(agent_name.upper(), agent_stats["signal_dates"]))
+        print("  {} | benchmark={} · dates={}".format(
+            agent_name.upper(), agent_stats["benchmark"], agent_stats["signal_dates"]
+        ))
         for horizon, stats in agent_stats["horizons"].items():
             signals = stats["signals"]
             print(
@@ -1056,6 +1058,26 @@ def main():
                     signals["bearish"],
                 )
             )
+    geo = result["geopolitical_agent"]
+    print("  GEOPOLITICAL | dates={} · signal counts bull/neutral/bear={}/{}/{}".format(
+        geo["signal_dates"],
+        geo["signal_counts"]["bullish"],
+        geo["signal_counts"]["neutral"],
+        geo["signal_counts"]["bearish"],
+    ))
+    print("    Target: {}".format(geo["target_definition"]))
+    for horizon, stats in geo["horizons"].items():
+        print(
+            "    {} · n={} · risk accuracy={}% · baseline={}% · balanced={}% · predicted/actual high risk={}/{}".format(
+                horizon.upper(),
+                stats["evaluated"],
+                stats["accuracy_pct"],
+                stats["majority_class_baseline_accuracy_pct"],
+                stats["balanced_accuracy_pct"],
+                stats["predicted_high_risk_count"],
+                stats["high_risk_count"],
+            )
+        )
     print("\nON-CHAIN AGENT | historical BTC data")
     print(f"  source={result['onchain_agent']['source']} · signal dates={result['onchain_agent']['signal_dates']}")
     if result["onchain_agent"]["error"]:
