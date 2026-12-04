@@ -1,4 +1,5 @@
 """Date-bounded headline archive adapter using the GDELT DOC 2.0 API."""
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 
 import requests
@@ -37,7 +38,7 @@ def _classify_article(article):
 
 
 def fetch_historical_headlines(start_date, end_date, progress_callback=None):
-    """Fetch one dated batch per day; data is clamped to GDELT's recent archive."""
+    """Fetch bounded daily GDELT batches with limited concurrency and timeouts."""
     archive_start = end_date - timedelta(days=ARCHIVE_DAYS - 1)
     effective_start = max(start_date, archive_start)
     result = {
@@ -58,13 +59,17 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
     if effective_start > end_date:
         return result
 
-    total_days = (end_date - effective_start).days + 1
-    completed_days = 0
+    days = []
     current = effective_start
     while current <= end_date:
         day = current.isoformat()
+        days.append((current, day))
         result["news"][day] = []
         result["geopolitical"][day] = []
+        current += timedelta(days=1)
+
+    def fetch_day(item):
+        current, day = item
         params = {
             "query": "(bitcoin OR crypto OR markets OR stocks OR inflation OR war OR sanctions OR oil OR energy)",
             "mode": "ArtList",
@@ -75,12 +80,11 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
             "sort": "DateDesc",
         }
         try:
-            response = requests.get(API_URL, params=params, timeout=15)
+            response = requests.get(API_URL, params=params, timeout=(5, 10))
             response.raise_for_status()
-            payload = response.json()
-            articles = payload.get("articles", [])
-            if len(articles) >= MAX_RECORDS_PER_DAY:
-                result["coverage"]["truncated_days"].append(day)
+            articles = response.json().get("articles", [])
+            news_rows = []
+            geopolitical_rows = []
             for article in articles:
                 published = _parse_seendate(article.get("seendate"))
                 if published is None:
@@ -89,17 +93,31 @@ def fetch_historical_headlines(start_date, end_date, progress_callback=None):
                 classified["published"] = published.isoformat()
                 finance, geopolitical = _classify_article(classified)
                 if finance:
-                    result["news"][day].append(finance)
+                    news_rows.append(finance)
                 if geopolitical:
-                    result["geopolitical"][day].append(geopolitical)
+                    geopolitical_rows.append(geopolitical)
+            return day, news_rows, geopolitical_rows, len(articles) >= MAX_RECORDS_PER_DAY, None
         except (requests.RequestException, ValueError, TypeError) as error:
-            result["coverage"]["errors"][day] = str(error)
-        completed_days += 1
-        if progress_callback and (completed_days % 10 == 0 or completed_days == total_days):
-            progress_callback(completed_days, total_days, day)
-        current += timedelta(days=1)
-    return result
+            return day, [], [], False, str(error)
 
+    completed_days = 0
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(fetch_day, item) for item in days]
+        for future in as_completed(futures):
+            day, news_rows, geopolitical_rows, truncated, error = future.result()
+            result["news"][day] = news_rows
+            result["geopolitical"][day] = geopolitical_rows
+            if truncated:
+                result["coverage"]["truncated_days"].append(day)
+            if error:
+                result["coverage"]["errors"][day] = error
+            completed_days += 1
+            if progress_callback and (
+                completed_days % 10 == 0 or completed_days == len(days)
+            ):
+                progress_callback(completed_days, len(days), day)
+    result["coverage"]["truncated_days"].sort()
+    return result
 
 def headlines_as_of(history, agent_key, signal_date, lookback_days=7):
     """Return only archived headlines dated within the trailing window."""
