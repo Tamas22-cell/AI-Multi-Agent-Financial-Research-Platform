@@ -1,5 +1,6 @@
 import json
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -419,7 +420,7 @@ class ReportGenerator:
         output
     ):
         report_payload = {
-            "run_id": str(uuid4()),
+            "run_id": os.getenv("RESEARCH_JOB_ID") or str(uuid4()),
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "platform": (
                 "AI Multi-Agent Financial Research Platform"

@@ -38,6 +38,14 @@
       </div>
       <p class="privacy">The file is read in this browser only. It is not uploaded to Vercel or sent to a server.</p>
       <p class="feedback" id="feedback" aria-live="polite">Choose <code>reports/output/latest_market_report.json</code> from your project folder.</p>
+      <details>
+        <summary>Connect to the research API</summary>
+        <label>API URL <input id="research-url" type="url" placeholder="https://your-backend.example"></label>
+        <label>Access token <input id="research-token" type="password" autocomplete="off"></label>
+        <button id="load-research" type="button">Load latest report</button>
+        <button id="start-research" type="button">Run research</button>
+        <p id="research-status" class="feedback" aria-live="polite"></p>
+      </details>
       <div class="report" id="report" hidden></div>
     </section>
 
@@ -277,6 +285,64 @@
         feedback.textContent = error instanceof Error ? error.message : "Could not read this report.";
       }
     });
+
+    const researchStatus = document.getElementById("research-status");
+    const loadResearch = document.getElementById("load-research");
+    const startResearch = document.getElementById("start-research");
+
+    async function useResearchApi(start) {
+      loadResearch.disabled = true;
+      startResearch.disabled = true;
+      try {
+        const url = new URL(document.getElementById("research-url").value.trim());
+        const token = document.getElementById("research-token").value.trim();
+        const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+        if (!token || (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+            url.username || url.password) {
+          throw new Error("Enter an HTTPS API URL and an access token.");
+        }
+
+        async function request(path, method = "GET") {
+          const response = await fetch(url.origin + path, {
+            method, headers: { Authorization: "Bearer " + token }, redirect: "error",
+            signal: AbortSignal.timeout(15000)
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            throw new Error(typeof payload.detail === "string" ? payload.detail :
+              payload.detail?.message || "Research API error (" + response.status + ").");
+          }
+          return payload;
+        }
+
+        researchStatus.textContent = "Connecting to research API…";
+        let reportPath = "/reports/latest";
+        if (start) {
+          const job = await request("/runs", "POST");
+          const runId = encodeURIComponent(job.run_id);
+          reportPath = "/reports/" + runId;
+          let state = job;
+          for (let attempt = 0; attempt < 215 && ["queued", "running"].includes(state.status); attempt++) {
+            researchStatus.textContent = "Research " + state.status + " · " + job.run_id;
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            state = await request("/runs/" + runId);
+          }
+          if (state.status !== "completed") {
+            throw new Error(state.error || "Research is still running. Load the latest report after it finishes.");
+          }
+        }
+        renderReport(await request(reportPath));
+        researchStatus.textContent = "Stored research report loaded.";
+      } catch (error) {
+        researchStatus.textContent = error.message || "Could not connect to the research API.";
+      } finally {
+        loadResearch.disabled = false;
+        startResearch.disabled = false;
+      }
+    }
+
+    loadResearch.addEventListener("click", () => useResearchApi(false));
+    startResearch.addEventListener("click", () => useResearchApi(true));
 
     fetch("/api").then(response => {
       if (!response.ok) throw new Error("Health check failed");

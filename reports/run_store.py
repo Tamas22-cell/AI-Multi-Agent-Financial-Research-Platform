@@ -1,5 +1,6 @@
 """Persist completed research reports in the local SQLite database."""
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -39,3 +40,33 @@ class ResearchRunStore:
                     "INSERT INTO research_runs (run_id, generated_at, report_json) VALUES (?, ?, ?)",
                     (run_id, generated_at, report_json),
                 )
+
+    def get(self, run_id):
+        return self._get_report("WHERE run_id = ?", (run_id,))
+
+    def latest(self):
+        return self._get_report("ORDER BY generated_at DESC, run_id DESC LIMIT 1")
+
+    def _get_report(self, clause, parameters=()):
+        if not self.path.is_file():
+            return None
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            if connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+                return None
+            row = connection.execute(
+                "SELECT report_json FROM research_runs " + clause, parameters
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_recent(self, limit=20):
+        if not self.path.is_file():
+            return []
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            if connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+                return []
+            rows = connection.execute(
+                """SELECT run_id, generated_at FROM research_runs
+                   ORDER BY generated_at DESC, run_id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [{"run_id": run_id, "generated_at": timestamp} for run_id, timestamp in rows]
