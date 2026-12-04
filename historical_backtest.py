@@ -481,7 +481,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             for horizon, days_forward in horizon_days.items():
                 target = _future_risk_target(histories, signal_date, days_forward)
                 if target is not None:
-                    risk_records[horizon].append({"signal_date": signal_date.isoformat(), "signal": risk_signal, "score": float(risk_result.get("score", 0.5)), "prediction": "high" if risk_signal == "bearish" else "low", "target": target})
+                    risk_records[horizon].append({"signal_date": signal_date.isoformat(), "horizon": horizon, "signal": risk_signal, "score": float(risk_result.get("score", 0.5)), "prediction": "high" if risk_signal == "bearish" else "low", "target": target})
 
         for agent_name, agent in agent_instances.items():
             agent_result = agent.analyze(inputs[agent_name])
@@ -662,6 +662,9 @@ def main():
                 f"direction hit rate={stats['directional_accuracy_pct']}% · "
                 f"thresholded directional accuracy={stats['thresholded_directional_accuracy_pct']}%"
             )
+    print("\nRISK AGENT | forward risk-state classification")
+    for horizon, stats in result["risk_agent"]["horizons"].items():
+        print(f"  {horizon.upper():3} · n={stats['evaluated']} · accuracy={stats['accuracy_pct']}% · high-risk targets={stats['high_risk_count']}")
     print(f"\nSaved: {OUTPUT_FILE}")
     print("Exploratory historical replay only; it does not change the live leaderboard.")
 
