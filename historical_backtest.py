@@ -463,6 +463,7 @@ def _geopolitical_signal_diagnostic(signal_date, signal, score, confidence, evid
         "geopolitical_balance",
         "severe_event_count",
         "energy_event_count",
+        "matched_headline_samples",
     )
     titles = []
     seen = set()
@@ -1120,6 +1121,18 @@ def main():
     for diagnostic in geo.get("signal_diagnostics", [])[:3]:
         evidence = diagnostic["evidence"]
         title_sample = " | ".join(diagnostic["headline_titles_sample"][:4])
+        matched = evidence.get("matched_headline_samples", [])[:4]
+        matched_sample = " | ".join(
+            "{} [{}]".format(
+                item["title"],
+                ", ".join(
+                    term
+                    for terms in item["matched_terms"].values()
+                    for term in terms
+                ),
+            )
+            for item in matched
+        )
         print(
             "    diagnostic · {} · {} score={} · escalation/de-escalation={}/{} · energy={} · balance={} · headlines={}".format(
                 diagnostic["signal_date"],
@@ -1132,6 +1145,8 @@ def main():
                 title_sample,
             )
         )
+        if matched_sample:
+            print("      matched headlines · {}".format(matched_sample))
     for horizon, stats in geo["horizons"].items():
         print(
             "    {} · n={} · risk accuracy={}% · baseline={}% · balanced={}% · predicted/actual high risk={}/{}".format(
