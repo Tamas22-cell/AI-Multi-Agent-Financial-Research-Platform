@@ -89,7 +89,7 @@ def get_geopolitical_data():
                 headlines.append({
                     "category": category,
                     "title": title,
-                    "source": publisher or "Google News RSS",
+                    "source": publisher or provider,
                     "published": _parse_date(entry),
                     "link": entry.get("link"),
                 })
@@ -99,7 +99,7 @@ def get_geopolitical_data():
         except requests.RequestException as error:
             errors.append(f"{category}: {error}")
         except Exception as error:
-            errors.append(f"{category}: {type(error).__name__}")
+            errors.append(f"{category}: {error}")
 
     result = {
         "headlines": headlines[:50],
