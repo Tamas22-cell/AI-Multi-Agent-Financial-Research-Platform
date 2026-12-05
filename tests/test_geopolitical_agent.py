@@ -1,0 +1,34 @@
+from unittest import TestCase
+
+from agents.geopolitical_agent import GeopoliticalAgent
+
+
+class GeopoliticalAgentKeywordTest(TestCase):
+    def setUp(self):
+        self.agent = GeopoliticalAgent()
+
+    def test_substrings_inside_forward_and_award_do_not_trigger_war(self):
+        result = self.agent.analyze([
+            {"title": "Forward guidance remains unchanged"},
+            {"title": "Award winners announced today"},
+        ])
+
+        self.assertEqual(result["signal"], "neutral")
+        self.assertEqual(result["score"], 0.5)
+        self.assertEqual(result["evidence"]["escalation_headlines"], 0)
+
+    def test_complete_escalation_phrase_triggers_bearish_signal(self):
+        result = self.agent.analyze([
+            {"title": "War declared after missile attack"},
+        ])
+
+        self.assertEqual(result["signal"], "bearish")
+        self.assertEqual(result["evidence"]["escalation_headlines"], 1)
+
+    def test_complete_deescalation_phrase_is_recognized(self):
+        result = self.agent.analyze([
+            {"title": "Ceasefire agreement reached"},
+        ])
+
+        self.assertEqual(result["signal"], "bullish")
+        self.assertEqual(result["evidence"]["deescalation_headlines"], 1)
