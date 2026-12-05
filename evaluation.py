@@ -39,7 +39,6 @@ class SignalEvaluator:
             "derivatives": "BTC-USD",
             "technical": "SPY",
             "news": "SPY",
-            "geopolitical": "SPY",
             "risk": "SPY",
         }
 
@@ -51,7 +50,6 @@ class SignalEvaluator:
             "derivatives",
             "technical",
             "news",
-            "geopolitical",
             "risk",
         ]
 
