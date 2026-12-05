@@ -1117,6 +1117,21 @@ def main():
         geo["signal_counts"]["bearish"],
     ))
     print("    Target: {}".format(geo["target_definition"]))
+    for diagnostic in geo.get("signal_diagnostics", [])[:3]:
+        evidence = diagnostic["evidence"]
+        title_sample = " | ".join(diagnostic["headline_titles_sample"][:4])
+        print(
+            "    diagnostic · {} · {} score={} · escalation/de-escalation={}/{} · energy={} · balance={} · headlines={}".format(
+                diagnostic["signal_date"],
+                diagnostic["signal"],
+                diagnostic["score"],
+                evidence.get("escalation_headlines"),
+                evidence.get("deescalation_headlines"),
+                evidence.get("energy_risk_score"),
+                evidence.get("geopolitical_balance"),
+                title_sample,
+            )
+        )
     for horizon, stats in geo["horizons"].items():
         print(
             "    {} · n={} · risk accuracy={}% · baseline={}% · balanced={}% · predicted/actual high risk={}/{}".format(
