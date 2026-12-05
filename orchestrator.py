@@ -3,6 +3,8 @@ from agents.stock_agent import StockAgent
 from agents.crypto_agent import CryptoAgent
 from agents.onchain_agent import OnChainAgent
 from agents.derivatives_agent import DerivativesAgent
+from agents.commodities_agent import CommoditiesAgent
+from data.stock_data import get_stock_data
 from agents.technical_agent import TechnicalAgent
 from agents.news_agent import NewsAgent
 from agents.geopolitical_agent import GeopoliticalAgent
@@ -17,6 +19,7 @@ class Orchestrator:
             CryptoAgent(),
             OnChainAgent(),
             DerivativesAgent(),
+            CommoditiesAgent(),
             TechnicalAgent(),
             NewsAgent(),
             GeopoliticalAgent(),
@@ -34,14 +37,18 @@ class Orchestrator:
             "risk": 1.30,
         }
 
-        self.monitor_only_agents = {"geopolitical"}
+        self.monitor_only_agents = {"geopolitical", "commodities"}
 
     def run(self):
         results = []
+        shared_stock_data = get_stock_data()
 
         for agent in self.agents:
             try:
-                result = agent.analyze()
+                if isinstance(agent, (StockAgent, CommoditiesAgent)):
+                    result = agent.analyze(data=shared_stock_data)
+                else:
+                    result = agent.analyze()
 
                 if result:
                     if result.get("agent") in self.monitor_only_agents:
@@ -68,11 +75,11 @@ class Orchestrator:
                     "evidence": [],
                     "role": (
                         "monitor_only"
-                        if agent.__class__.__name__.lower() == "geopoliticalagent"
+                        if agent.__class__.__name__.lower() in {"geopoliticalagent", "commoditiesagent"}
                         else "consensus_input"
                     ),
                     "contributes_to_consensus": (
-                        agent.__class__.__name__.lower() != "geopoliticalagent"
+                        agent.__class__.__name__.lower() not in {"geopoliticalagent", "commoditiesagent"}
                     ),
                 })
 
