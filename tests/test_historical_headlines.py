@@ -26,6 +26,12 @@ RSS_RESPONSE = b"""<?xml version="1.0" encoding="UTF-8"?>
     <source url="https://example.org">Example World</source>
   </item>
   <item>
+    <title>Forward guidance after award ceremony</title>
+    <link>https://example.org/e</link>
+    <pubDate>Thu, 03 Dec 2026 15:00:00 GMT</pubDate>
+    <source url="https://example.org">Example World</source>
+  </item>
+  <item>
     <title>Bitcoin market next day</title>
     <link>https://example.net/c</link>
     <pubDate>Fri, 04 Dec 2026 12:00:00 GMT</pubDate>
