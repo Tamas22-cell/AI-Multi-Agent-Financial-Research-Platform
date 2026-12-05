@@ -1027,7 +1027,7 @@ def main():
     print("\nNEWS + GEOPOLITICAL AGENTS | historical headlines")
     coverage = result["headline_archive"]
     print(
-        "  Headline source: {} · {} to {} · errors={} · truncated days={}/{} · queries={}/{} · unique articles news/geo={}/{}".format(
+        "  Headline source: {} · {} to {} · errors={} · truncated days={}/{} · truncated queries={}/{} · unique articles news/geo={}/{}".format(
             coverage.get("source"),
             coverage.get("effective_start"),
             coverage.get("effective_end"),
