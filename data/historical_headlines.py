@@ -17,10 +17,16 @@ QUERY_FAMILIES = {
     "crypto": "bitcoin OR crypto OR ethereum OR \"digital assets\"",
     "equities": "stocks OR equities OR Nasdaq OR \"S&P 500\" OR earnings",
     "macro": "\"Federal Reserve\" OR Fed OR inflation OR \"interest rates\" OR Treasury OR dollar OR economy OR oil OR energy",
-    "geopolitical": "war OR conflict OR sanctions OR tariff OR attack OR military OR ceasefire OR geopolitics OR blockade OR invasion OR missile OR \"trade war\"",
+    "geopolitical_escalation": "war OR conflict OR sanctions OR tariff OR attack OR military OR blockade OR invasion OR missile OR \"trade war\"",
+    "geopolitical_deescalation": "ceasefire OR \"peace deal\" OR \"peace agreement\" OR \"peace talks\" OR negotiation OR diplomacy OR truce OR withdrawal OR \"sanctions lifted\" OR \"sanctions eased\" OR \"tensions ease\" OR de-escalation",
 }
 FINANCE_TERMS = ("bitcoin", "crypto", "ethereum", "market", "stock", "equity", "nasdaq", "s&p 500", "fed", "inflation", "rate", "economy", "earnings", "treasury", "dollar")
-GEO_TERMS = ("war", "conflict", "sanction", "tariff", "attack", "military", "missile", "blockade", "invasion", "energy", "oil", "ceasefire", "geopolit", "trade war")
+GEO_TERMS = (
+    "war", "conflict", "sanction", "tariff", "attack", "military", "missile",
+    "blockade", "invasion", "energy", "oil", "ceasefire", "geopolit", "trade war",
+    "peace", "negotiat", "diplom", "truce", "withdraw", "tension ease",
+    "de-escalation", "deescalation",
+)
 
 
 def _parse_published(entry):
