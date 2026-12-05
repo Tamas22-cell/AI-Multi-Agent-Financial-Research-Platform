@@ -82,10 +82,14 @@ def get_geopolitical_data():
                 seen.add(key)
 
                 publisher = None
-                try:
-                    publisher = entry.get("source", {}).get("title")
-                except (AttributeError, TypeError):
-                    pass
+                for source_key in ("news_source", "source", "news:source"):
+                    source_value = entry.get(source_key)
+                    if isinstance(source_value, dict):
+                        publisher = source_value.get("title") or source_value.get("value")
+                    elif source_value:
+                        publisher = str(source_value)
+                    if publisher:
+                        break
                 headlines.append({
                     "category": category,
                     "title": title,
