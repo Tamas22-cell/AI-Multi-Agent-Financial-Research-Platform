@@ -42,6 +42,7 @@
         <summary>Connect to the research API</summary>
         <label>API URL <input id="research-url" type="url" placeholder="https://your-backend.example"></label>
         <label>Access token <input id="research-token" type="password" autocomplete="off"></label>
+        <label class="remember-token"><input id="remember-token" type="checkbox" checked> Remember token on this browser</label>
         <button id="load-research" type="button">Load latest report</button>
         <button id="start-research" type="button">Run research</button>
         <p id="research-status" class="feedback" aria-live="polite"></p>
@@ -292,6 +293,31 @@
     const researchStatus = document.getElementById("research-status");
     const loadResearch = document.getElementById("load-research");
     const startResearch = document.getElementById("start-research");
+    const tokenInput = document.getElementById("research-token");
+    const rememberToken = document.getElementById("remember-token");
+    const tokenStorageKey = "research-api-token";
+
+    try {
+      const savedToken = localStorage.getItem(tokenStorageKey);
+      if (savedToken) tokenInput.value = savedToken;
+    } catch {
+      rememberToken.checked = false;
+    }
+
+    function saveTokenPreference() {
+      try {
+        if (rememberToken.checked && tokenInput.value.trim()) {
+          localStorage.setItem(tokenStorageKey, tokenInput.value.trim());
+        } else {
+          localStorage.removeItem(tokenStorageKey);
+        }
+      } catch {
+        researchStatus.textContent = "This browser blocked local token storage.";
+      }
+    }
+
+    tokenInput.addEventListener("input", saveTokenPreference);
+    rememberToken.addEventListener("change", saveTokenPreference);
 
     async function useResearchApi(start) {
       loadResearch.disabled = true;
