@@ -252,8 +252,6 @@ class GeopoliticalAgent:
 
                     matched_terms["severe_escalation"].append(keyword)
 
-                    matched_terms["escalation"].append(keyword)
-
                     headline_escalation += (
                         adjusted_weight
                     )
@@ -271,6 +269,8 @@ class GeopoliticalAgent:
 
                     if has_negation:
                         adjusted_weight *= 0.25
+
+                    matched_terms["escalation"].append(keyword)
 
                     headline_escalation += (
                         adjusted_weight
