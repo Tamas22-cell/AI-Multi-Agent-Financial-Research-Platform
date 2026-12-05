@@ -31,9 +31,10 @@ class Orchestrator:
             "derivatives": 1.10,
             "technical": 0.90,
             "news": 0.70,
-            "geopolitical": 0.80,
             "risk": 1.30,
         }
+
+        self.monitor_only_agents = {"geopolitical"}
 
     def run(self):
         results = []
@@ -43,6 +44,9 @@ class Orchestrator:
                 result = agent.analyze()
 
                 if result:
+                    if result.get("agent") in self.monitor_only_agents:
+                        result["role"] = "monitor_only"
+                        result["contributes_to_consensus"] = False
                     results.append(result)
 
             except Exception as error:
@@ -62,16 +66,29 @@ class Orchestrator:
                         "Agent execution failed"
                     ],
                     "evidence": [],
+                    "role": (
+                        "monitor_only"
+                        if agent.__class__.__name__.lower() == "geopoliticalagent"
+                        else "consensus_input"
+                    ),
+                    "contributes_to_consensus": (
+                        agent.__class__.__name__.lower() != "geopoliticalagent"
+                    ),
                 })
 
         # --------------------------------------------------
         # WEIGHTED MARKET SCORE
         # --------------------------------------------------
 
+        voting_results = [
+            result for result in results
+            if result.get("agent") not in self.monitor_only_agents
+        ]
+
         weighted_score = 0.0
         total_weight = 0.0
 
-        for result in results:
+        for result in voting_results:
             score = float(
                 result.get(
                     "score",
@@ -128,23 +145,23 @@ class Orchestrator:
 
         bullish_agents = [
             result["agent"]
-            for result in results
+            for result in voting_results
             if result.get("signal") == "bullish"
         ]
 
         neutral_agents = [
             result["agent"]
-            for result in results
+            for result in voting_results
             if result.get("signal") == "neutral"
         ]
 
         bearish_agents = [
             result["agent"]
-            for result in results
+            for result in voting_results
             if result.get("signal") == "bearish"
         ]
 
-        total_agents = len(results)
+        total_agents = len(voting_results)
 
         bullish_count = len(
             bullish_agents
@@ -200,7 +217,7 @@ class Orchestrator:
                     0.0
                 )
             )
-            for result in results
+            for result in voting_results
         ]
 
         if confidences:
@@ -238,9 +255,9 @@ class Orchestrator:
         strongest_bullish_agent = None
         strongest_bearish_agent = None
 
-        if results:
+        if voting_results:
             strongest_bullish_result = max(
-                results,
+                voting_results,
                 key=lambda item: float(
                     item.get(
                         "score",
@@ -250,7 +267,7 @@ class Orchestrator:
             )
 
             strongest_bearish_result = min(
-                results,
+                voting_results,
                 key=lambda item: float(
                     item.get(
                         "score",
@@ -298,7 +315,7 @@ class Orchestrator:
         risk_result = next(
             (
                 result
-                for result in results
+                for result in voting_results
                 if result.get("agent") == "risk"
             ),
             None
@@ -363,7 +380,7 @@ class Orchestrator:
         # --------------------------------------------------
 
         positive_results = sorted(
-            results,
+            voting_results,
             key=lambda item: float(
                 item.get(
                     "score",
@@ -401,7 +418,7 @@ class Orchestrator:
         # --------------------------------------------------
 
         risk_candidates = sorted(
-            results,
+            voting_results,
             key=lambda item: float(
                 item.get(
                     "score",
@@ -501,6 +518,12 @@ class Orchestrator:
 
         return {
             "agents": results,
+            "consensus_agents": [result.get("agent") for result in voting_results],
+            "monitor_agents": [
+                result.get("agent")
+                for result in results
+                if result.get("agent") in self.monitor_only_agents
+            ],
 
             "market_score": market_score,
 
