@@ -39,6 +39,7 @@ def get_stock_data():
         "URA": "URA",
         "XLE": "XLE",
         "USO": "USO",
+        "SPCX": "SPCX",
     }
 
     data = {}
