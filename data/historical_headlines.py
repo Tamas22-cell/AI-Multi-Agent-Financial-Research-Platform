@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import feedparser
 import requests
+import re
 
 
 API_URL = "https://news.google.com/rss/search"
@@ -23,10 +24,20 @@ QUERY_FAMILIES = {
 FINANCE_TERMS = ("bitcoin", "crypto", "ethereum", "market", "stock", "equity", "nasdaq", "s&p 500", "fed", "inflation", "rate", "economy", "earnings", "treasury", "dollar")
 GEO_TERMS = (
     "war", "conflict", "sanction", "tariff", "attack", "military", "missile",
-    "blockade", "invasion", "energy", "oil", "ceasefire", "geopolit", "trade war",
-    "peace", "negotiat", "diplom", "truce", "withdraw", "tension ease",
-    "de-escalation", "deescalation",
+    "blockade", "invasion", "ceasefire", "geopolit", "trade war", "peace",
+    "negotiat", "diplom", "truce", "withdraw", "tension ease", "de-escalation",
+    "deescalation", "oil disruption", "oil supply disruption", "gas disruption",
+    "energy crisis", "pipeline attack", "pipeline disruption", "shipping disruption",
+    "strait closure", "shipping attack", "oil sanctions", "energy sanctions",
 )
+GEO_STEMS = {"geopolit", "negotiat", "diplom", "withdraw"}
+
+
+def _matches_term(text, term):
+    """Match complete geopolitical words/phrases, with explicit stem exceptions."""
+    suffix = r"\\w*" if term in GEO_STEMS else r"s?"
+    pattern = r"(?<!\\w)" + re.escape(term).replace(r"\\ ", r"\\s+") + suffix + r"(?!\\w)"
+    return re.search(pattern, text, re.IGNORECASE) is not None
 
 
 def _parse_published(entry):
@@ -53,7 +64,7 @@ def _classify_article(article):
         "category": "historical_search",
     }
     finance = any(term in lowered for term in FINANCE_TERMS)
-    geopolitical = any(term in lowered for term in GEO_TERMS)
+    geopolitical = any(_matches_term(lowered, term) for term in GEO_TERMS)
     return (result if finance else None), (result if geopolitical else None)
 
 
