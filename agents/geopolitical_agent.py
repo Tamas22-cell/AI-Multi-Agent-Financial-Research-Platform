@@ -1,4 +1,11 @@
 from data.geopolitical_data import get_geopolitical_data
+import re
+
+
+def _contains_phrase(text, phrase):
+    """Match complete words/phrases, allowing a plural s at the end."""
+    pattern = r"(?<!\w)" + re.escape(phrase).replace(r"\ ", r"\s+") + r"s?(?!\w)"
+    return re.search(pattern, text, re.IGNORECASE) is not None
 
 
 class GeopoliticalAgent:
@@ -192,13 +199,13 @@ class GeopoliticalAgent:
             uncertainty_factor = 1.0
 
             if any(
-                term in title
+                _contains_phrase(title, term)
                 for term in uncertainty_terms
             ):
                 uncertainty_factor = 0.70
 
             has_negation = any(
-                term in title
+                _contains_phrase(title, term)
                 for term in negation_terms
             )
 
@@ -207,7 +214,7 @@ class GeopoliticalAgent:
             for keyword, weight in (
                 severe_escalation.items()
             ):
-                if keyword in title:
+                if _contains_phrase(title, keyword):
                     adjusted_weight = (
                         weight
                         * uncertainty_factor
@@ -225,7 +232,7 @@ class GeopoliticalAgent:
             for keyword, weight in (
                 escalation_keywords.items()
             ):
-                if keyword in title:
+                if _contains_phrase(title, keyword):
                     adjusted_weight = (
                         weight
                         * uncertainty_factor
@@ -243,7 +250,7 @@ class GeopoliticalAgent:
             for keyword, weight in (
                 energy_risk_keywords.items()
             ):
-                if keyword in title:
+                if _contains_phrase(title, keyword):
                     adjusted_weight = (
                         weight
                         * uncertainty_factor
@@ -261,7 +268,7 @@ class GeopoliticalAgent:
             for keyword, weight in (
                 deescalation_keywords.items()
             ):
-                if keyword in title:
+                if _contains_phrase(title, keyword):
                     headline_deescalation += (
                         weight
                         * uncertainty_factor
