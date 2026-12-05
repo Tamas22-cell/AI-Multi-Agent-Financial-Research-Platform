@@ -14,6 +14,7 @@ INSTRUMENTS = (
     ("stock", "URA", "URA", "Uranium and nuclear ETF"),
     ("stock", "XLE", "XLE", "Oil and gas companies ETF"),
     ("stock", "USO", "USO", "Crude oil futures ETF"),
+    ("stock", "SPCX", "SPCX", "SpaceX"),
 )
 
 
