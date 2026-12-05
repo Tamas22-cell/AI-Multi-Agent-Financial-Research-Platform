@@ -100,7 +100,7 @@ def get_news_data():
         except requests.RequestException as error:
             errors.append(f"{category}: {error}")
         except Exception as error:
-            errors.append(f"{category}: {type(error).__name__}")
+            errors.append(f"{category}: {error}")
 
     headlines.sort(
         key=lambda item: (item["published"] is not None, item["published"] or ""),
