@@ -163,7 +163,7 @@ def _get_bybit_symbol_data(symbol):
         "oi_change_1h_pct": oi_1h,
         "oi_change_24h_pct": oi_24h,
         "source": BYBIT_SOURCE,
-        "as_of": _as_of(ticker.get("nextFundingTime")),
+        "as_of": datetime.now(timezone.utc).isoformat(),
     }
 
 
