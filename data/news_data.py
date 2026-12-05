@@ -82,11 +82,14 @@ def get_news_data():
                 seen_titles.add(normalized)
 
                 source_name = None
-                if hasattr(entry, "source"):
-                    try:
-                        source_name = entry.source.get("title")
-                    except (AttributeError, TypeError):
-                        pass
+                for source_key in ("news_source", "source", "news:source"):
+                    source_value = entry.get(source_key)
+                    if isinstance(source_value, dict):
+                        source_name = source_value.get("title") or source_value.get("value")
+                    elif source_value:
+                        source_name = str(source_value)
+                    if source_name:
+                        break
                 headlines.append({
                     "category": category,
                     "title": title,
