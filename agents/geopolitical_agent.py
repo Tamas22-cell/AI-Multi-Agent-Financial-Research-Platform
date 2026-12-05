@@ -54,22 +54,42 @@ class GeopoliticalAgent:
         }
 
         escalation_keywords = {
-            "war": 1.5,
-            "conflict": 1.2,
-            "attack": 1.5,
-            "strike": 1.3,
-            "missile": 1.5,
+            "war declared": 3.0,
+            "declaration of war": 3.0,
+            "war escalates": 1.8,
+            "war spreads": 1.8,
+            "war intensifies": 1.8,
+            "armed conflict": 1.4,
+            "conflict escalates": 1.6,
+            "conflict spreads": 1.6,
+            "conflict intensifies": 1.6,
+            "conflict widens": 1.6,
+            "trade war": 0.7,
+            "missile attack": 2.0,
+            "missile strike": 2.0,
+            "airstrike": 2.0,
+            "air strike": 2.0,
             "drone attack": 1.8,
-            "military": 0.8,
-            "troops": 1.0,
-            "tensions": 1.0,
-            "escalation": 1.8,
-            "retaliation": 1.5,
-            "threat": 1.0,
-            "clashes": 1.5,
-            "combat": 1.5,
-            "bombing": 2.0,
-            "sanctions": 1.0,
+            "cross-border attack": 1.8,
+            "military attack": 2.0,
+            "retaliatory attack": 1.8,
+            "retaliatory strike": 1.8,
+            "attack on civilians": 1.8,
+            "attack on ships": 1.8,
+            "military escalation": 1.8,
+            "military offensive": 2.0,
+            "troops invade": 3.0,
+            "tensions escalate": 1.2,
+            "tensions rise": 1.0,
+            "tensions flare": 1.2,
+            "clashes erupt": 1.5,
+            "border clashes": 1.5,
+            "deadly clashes": 1.8,
+            "bombing": 1.8,
+            "sanctions imposed": 1.2,
+            "sanctions announced": 1.0,
+            "sanctions tightened": 1.2,
+            "sanctions expanded": 1.2,
             "embargo": 1.5,
             "blockade": 2.0,
         }
@@ -483,6 +503,16 @@ class GeopoliticalAgent:
             risks.append(
                 "Broad geopolitical escalation is confirmed across headlines"
             )
+
+        # Weak mentions such as a single "trade war" reference are not enough
+        # to classify the market state. Severe and energy events still count.
+        if (
+            severe_event_count == 0
+            and energy_event_count == 0
+            and escalation_headlines < 3
+            and deescalation_headlines == 0
+        ):
+            score = 0.50
 
         # --------------------------------------------------
         # FINAL SCORE
