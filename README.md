@@ -1,6 +1,6 @@
 ![Project Overview](a1bd1258-fce9-40d3-80ee-b45a38b0e324.png)# AI Multi-Agent Financial Research Platform
 
-> **A modular Python-based multi-agent financial intelligence system combining 9 specialized research agents, cross-market data, centralized orchestration, signal persistence, forward benchmark evaluation, and agent-level performance tracking.**
+> **A modular Python-based multi-agent financial intelligence system combining 11 specialized research agents, cross-market data, centralized orchestration, signal persistence, forward benchmark evaluation, and agent-level performance tracking.**
 
 ---
 
@@ -8,7 +8,7 @@
 
 The **AI Multi-Agent Financial Research Platform** is an experimental financial intelligence and research system built around a modular multi-agent architecture.
 
-Instead of relying on a single analytical model, the platform separates financial research into **9 specialized agents**, each responsible for a distinct market domain:
+Instead of relying on a single analytical model, the platform separates financial research into **11 specialized agents**: eight consensus agents and three monitor-only agents that do not affect the market consensus.
 
 - Macroeconomics
 - Equities
@@ -19,8 +19,10 @@ Instead of relying on a single analytical model, the platform separates financia
 - Financial news
 - Geopolitical risk
 - Portfolio and market risk
+- Commodities and ETF monitoring (monitor-only)
+- SpaceX market and headline monitoring (monitor-only)
 
-Each agent independently analyzes its domain and produces a structured output containing a **signal, score, confidence level, supporting evidence, and identified risks**.
+Each consensus agent independently analyzes its domain and produces a structured output containing a **signal, score, confidence level, supporting evidence, and identified risks**.
 
 A central **Orchestrator** then combines these independent assessments into a unified market view.
 
@@ -47,7 +49,9 @@ The platform also records daily signals, captures benchmark prices, evaluates fo
      MARKET AGENTS              INTELLIGENCE AGENTS          RISK LAYER
 
      Macro Agent                News Agent                   Risk Agent
-     Stock Agent                Geopolitical Agent
+     Stock Agent                Geopolitical Agent (monitor-only)
+     Commodities Agent (monitor-only)
+     SpaceX Agent (monitor-only)
      Crypto Agent
      OnChain Agent
      Derivatives Agent
@@ -77,7 +81,7 @@ The platform also records daily signals, captures benchmark prices, evaluates fo
 
 # Multi-Agent Research Engine
 
-The platform currently contains **9 specialized analytical agents**.
+The platform currently contains **11 specialized analytical agents: eight consensus agents and three monitor-only agents**.
 
 | Agent | Primary Role | Benchmark |
 |---|---|---|
@@ -88,8 +92,10 @@ The platform currently contains **9 specialized analytical agents**.
 | **Derivatives Agent** | Funding rates, open interest and positioning | BTC-USD |
 | **Technical Agent** | RSI, EMA structure, MACD and price momentum | SPY |
 | **News Agent** | Financial news sentiment and event concentration | SPY |
-| **Geopolitical Agent** | Conflict, sanctions, energy and geopolitical risk | SPY |
+| **Geopolitical Agent** | Conflict, sanctions, energy and geopolitical risk; monitor-only, no consensus vote | — |
 | **Risk Agent** | Volatility, correlations and drawdown conditions | SPY |
+| **Commodities Agent** | COPX, GLDM, URA, XLE and USO price momentum; monitor-only, no consensus vote | — |
+| **SpaceX Agent** | SPCX price momentum and sourced SpaceX headlines; monitor-only, no consensus vote | — |
 
 Every agent returns a structured research result containing:
 
@@ -283,6 +289,18 @@ The Geopolitical Agent analyzes developments involving:
 - Event concentration
 
 This layer is designed to capture market risks that may not immediately appear in price-based indicators.
+
+---
+
+# Commodities and ETF Monitoring
+
+The Commodities Agent monitors daily and 7-day price momentum for copper miners (COPX), gold (GLDM), uranium and nuclear energy (URA), energy companies (XLE), and crude oil futures (USO). It is monitor-only and does not contribute to the market consensus.
+
+---
+
+# SpaceX Market and News Monitoring
+
+The SpaceX Agent monitors SPCX price momentum and recent sourced headlines. Headline topics are grouped into Starlink, launches, NASA, and defense-contract themes. News tags provide context and do not claim a causal effect on price. The agent is monitor-only and does not contribute to the market consensus.
 
 ---
 
@@ -743,7 +761,7 @@ Agents, datasets, benchmarks and evaluation methods should be replaceable withou
 
 ```text
 Multi-Agent Engine       : ACTIVE
-Specialized Agents       : 9
+Specialized Agents       : 11 (8 consensus, 3 monitor-only)
 Central Orchestrator     : ACTIVE
 Signal History           : ACTIVE
 SPY Benchmark            : ACTIVE
@@ -832,7 +850,7 @@ The cost option applies the chosen basis-point cost at each entry and exit. It d
 
 The replay uses historical Yahoo Finance data and the existing Macro, Stock, Crypto, and Technical agent rules. At each historical signal date, it builds inputs only from data available on or before that date, then evaluates later SPY or BTC-USD closes using the same movement thresholds and horizons as the live evaluator.
 
-Results are written to `reports/output/historical_backtest.json`. The summary reports threshold-based classification accuracy, directional signal coverage, directional sign hit rate, thresholded directional accuracy, the benchmark's average return, and average gross directional return. Sign hit rate checks whether a bullish/bearish signal matches the positive/negative benchmark return and ignores exactly zero returns. Thresholded directional accuracy applies the same three-class movement thresholds as evaluation.py. Coverage is the share of evaluated signals that are bullish/bearish. For gross directional return, bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x. It excludes fees, slippage, funding, position sizing, and portfolio constraints, so it is not realized or investable performance. Daily 7-day and 30-day signal windows overlap, so their averages are not independent trades. The summary also reports a separate non-overlapping hypothetical sequence for each horizon: it enters bullish/bearish signals, holds until the selected horizon ends, skips new signals during an open position, and stays in cash for neutral signals. It reports trade count, strategy gross and net compounded returns, a buy-and-hold benchmark compounded over the same selected trade windows, net excess versus that gross benchmark, and maximum drawdown marked at daily closes while positions are open. The cost setting affects strategy entry and exit only; the benchmark stays gross. Funding, position sizing, and portfolio constraints are excluded, so results remain hypothetical and are not realized or investable performance. This exploratory analysis does not change `signal_history.json` or the live leaderboard. The current ticker set also creates survivorship bias. The Risk Agent is excluded because it assesses portfolio risk rather than predicting benchmark direction; it needs a separate, validated forward risk-state target. On-chain, derivatives, financial news, and geopolitical agents are excluded until their historical inputs can be replayed from reliable archives.
+Results are written to `reports/output/historical_backtest.json`. The summary reports threshold-based classification accuracy, directional signal coverage, directional sign hit rate, thresholded directional accuracy, the benchmark's average return, and average gross directional return. Sign hit rate checks whether a bullish/bearish signal matches the positive/negative benchmark return and ignores exactly zero returns. Thresholded directional accuracy applies the same three-class movement thresholds as evaluation.py. Coverage is the share of evaluated signals that are bullish/bearish. For gross directional return, bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x. It excludes fees, slippage, funding, position sizing, and portfolio constraints, so it is not realized or investable performance. Daily 7-day and 30-day signal windows overlap, so their averages are not independent trades. The summary also reports a separate non-overlapping hypothetical sequence for each horizon: it enters bullish/bearish signals, holds until the selected horizon ends, skips new signals during an open position, and stays in cash for neutral signals. It reports trade count, strategy gross and net compounded returns, a buy-and-hold benchmark compounded over the same selected trade windows, net excess versus that gross benchmark, and maximum drawdown marked at daily closes while positions are open. The cost setting affects strategy entry and exit only; the benchmark stays gross. Funding, position sizing, and portfolio constraints are excluded, so results remain hypothetical and are not realized or investable performance. This exploratory analysis does not change `signal_history.json` or the live leaderboard. The current ticker set also creates survivorship bias. The Risk Agent is excluded because it assesses portfolio risk rather than predicting benchmark direction; it needs a separate, validated forward risk-state target. On-chain, derivatives, financial news, geopolitical, commodities, and SpaceX agents are excluded from predictive leaderboard scoring until reliable historical inputs and appropriate targets are available.
 
 ## Stored reports and research API
 
