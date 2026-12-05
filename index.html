@@ -294,8 +294,29 @@
     const loadResearch = document.getElementById("load-research");
     const startResearch = document.getElementById("start-research");
     const tokenInput = document.getElementById("research-token");
+    const researchUrlInput = document.getElementById("research-url");
     const rememberToken = document.getElementById("remember-token");
     const tokenStorageKey = "research-api-token";
+    const apiUrlStorageKey = "research-api-url";
+
+    try {
+      researchUrlInput.value = localStorage.getItem(apiUrlStorageKey) || window.location.origin;
+    } catch {
+      researchUrlInput.value = window.location.origin;
+    }
+
+    function saveResearchUrlPreference() {
+      try {
+        const url = researchUrlInput.value.trim() || window.location.origin;
+        researchUrlInput.value = url;
+        localStorage.setItem(apiUrlStorageKey, url);
+      } catch {
+        researchStatus.textContent = "This browser blocked local settings storage.";
+      }
+    }
+
+    researchUrlInput.addEventListener("change", saveResearchUrlPreference);
+    researchUrlInput.addEventListener("blur", saveResearchUrlPreference);
 
     try {
       const savedToken = localStorage.getItem(tokenStorageKey);
