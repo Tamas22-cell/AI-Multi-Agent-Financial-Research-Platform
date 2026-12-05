@@ -5,3 +5,4 @@ pandas
 requests
 uvicorn
 yfinance
+psycopg[binary]>=3.2,<4

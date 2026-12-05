@@ -4,11 +4,17 @@ from math import isfinite
 
 
 INSTRUMENTS = (
-    ("crypto", "BTC", "BTC-USD"),
-    ("crypto", "ETH", "ETH-USD"),
-    ("stock", "GOOGL", "GOOGL"),
-    ("stock", "NVDA", "NVDA"),
-    ("stock", "AAPL", "AAPL"),
+    ("crypto", "BTC", "BTC-USD", "Bitcoin"),
+    ("crypto", "ETH", "ETH-USD", "Ethereum"),
+    ("stock", "GOOGL", "GOOGL", "Alphabet"),
+    ("stock", "NVDA", "NVDA", "NVIDIA"),
+    ("stock", "AAPL", "AAPL", "Apple"),
+    ("stock", "COPX", "COPX", "Copper miners ETF"),
+    ("stock", "GLDM", "GLDM", "Gold ETF"),
+    ("stock", "URA", "URA", "Uranium and nuclear ETF"),
+    ("stock", "XLE", "XLE", "Oil and gas companies ETF"),
+    ("stock", "USO", "USO", "Crude oil futures ETF"),
+    ("stock", "SPCX", "SPCX", "SpaceX"),
 )
 
 
@@ -19,7 +25,7 @@ def build_market_snapshot(agents):
         if isinstance(agent.get("evidence"), dict) and "agent" in agent
     }
     snapshot = []
-    for agent_name, evidence_key, symbol in INSTRUMENTS:
+    for agent_name, evidence_key, symbol, label in INSTRUMENTS:
         quote = evidence_by_agent.get(agent_name, {}).get(evidence_key, {})
         price = quote.get("price")
         available = (
@@ -28,6 +34,7 @@ def build_market_snapshot(agents):
         )
         snapshot.append({
             "symbol": symbol,
+            "label": label,
             "currency": "USD",
             "interval": "1d",
             "price": price if available else None,
