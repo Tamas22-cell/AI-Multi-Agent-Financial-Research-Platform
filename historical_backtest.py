@@ -1134,18 +1134,7 @@ def main():
         )
         if matched_sample:
             print("      matched headlines · {}".format(matched_sample))
-    for horizon, stats in geo["horizons"].items():
-        print(
-            "    {} · n={} · risk accuracy={}% · baseline={}% · balanced={}% · predicted/actual high risk={}/{}".format(
-                horizon.upper(),
-                stats["evaluated"],
-                stats["accuracy_pct"],
-                stats["majority_class_baseline_accuracy_pct"],
-                stats["balanced_accuracy_pct"],
-                stats["predicted_high_risk_count"],
-                stats["high_risk_count"],
-            )
-        )
+    print("    Predictive accuracy: not scored (monitor-only role).")
     print("\nON-CHAIN AGENT | historical BTC data")
     print(f"  source={result['onchain_agent']['source']} · signal dates={result['onchain_agent']['signal_dates']}")
     if result["onchain_agent"]["error"]:
