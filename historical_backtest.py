@@ -445,6 +445,11 @@ def _future_risk_target(histories, signal_date, horizon_days):
     }
 
 
+def _geopolitical_prediction(signal):
+    """Legacy proxy mapping retained for compatibility; no longer scored."""
+    return "high" if signal == "bearish" else "low"
+
+
 def _geopolitical_signal_diagnostic(signal_date, signal, score, confidence, evidence, headline_data):
     """Keep enough per-date evidence to explain a geopolitical signal."""
     evidence_fields = (
