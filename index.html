@@ -41,7 +41,7 @@
       <details>
         <summary>Connect to the research API</summary>
         <label>API URL <input id="research-url" type="url" placeholder="https://your-backend.example"></label>
-        <label>Access token <input id="research-token" type="password" autocomplete="off"></label>
+        <label>Access token <input id="research-token" type="password" autocomplete="current-password"></label>
         <label class="remember-token"><input id="remember-token" type="checkbox" checked> Remember token on this browser</label>
         <button id="load-research" type="button">Load latest report</button>
         <button id="start-research" type="button">Run research</button>
@@ -299,17 +299,26 @@
 
     try {
       const savedToken = localStorage.getItem(tokenStorageKey);
-      if (savedToken) tokenInput.value = savedToken;
+      if (savedToken) {
+        tokenInput.value = savedToken;
+        rememberToken.checked = true;
+        researchStatus.textContent = "Access token is saved in this browser.";
+      } else {
+        researchStatus.textContent = "Enter the token once; it will be remembered on this browser.";
+      }
     } catch {
       rememberToken.checked = false;
+      researchStatus.textContent = "This browser blocked local token storage.";
     }
 
     function saveTokenPreference() {
       try {
         if (rememberToken.checked && tokenInput.value.trim()) {
           localStorage.setItem(tokenStorageKey, tokenInput.value.trim());
+          researchStatus.textContent = "Access token saved in this browser.";
         } else {
           localStorage.removeItem(tokenStorageKey);
+          researchStatus.textContent = "Token will not be remembered on this browser.";
         }
       } catch {
         researchStatus.textContent = "This browser blocked local token storage.";
@@ -317,6 +326,8 @@
     }
 
     tokenInput.addEventListener("input", saveTokenPreference);
+    tokenInput.addEventListener("change", saveTokenPreference);
+    tokenInput.addEventListener("blur", saveTokenPreference);
     rememberToken.addEventListener("change", saveTokenPreference);
 
     async function useResearchApi(start) {
