@@ -35,8 +35,8 @@ GEO_STEMS = {"geopolit", "negotiat", "diplom", "withdraw"}
 
 def _matches_term(text, term):
     """Match complete geopolitical words/phrases, with explicit stem exceptions."""
-    suffix = r"\\w*" if term in GEO_STEMS else r"s?"
-    pattern = r"(?<!\\w)" + re.escape(term).replace(r"\\ ", r"\\s+") + suffix + r"(?!\\w)"
+    suffix = r"\w*" if term in GEO_STEMS else r"s?"
+    pattern = r"(?<!\w)" + re.escape(term).replace(r"\ ", r"\s+") + suffix + r"(?!\w)"
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
