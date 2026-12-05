@@ -1,6 +1,7 @@
 import feedparser
 import requests
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, quote_plus, urlsplit
 
 
 HEADERS = {
@@ -21,12 +22,35 @@ def _parse_entry_date(entry):
 
 
 def _fetch_feed(url):
-    response = requests.get(url, headers=HEADERS, timeout=(4, 10))
-    response.raise_for_status()
-    feed = feedparser.parse(response.content)
-    if getattr(feed, "bozo", False) and not feed.entries:
-        raise ValueError("invalid or empty RSS response")
-    return feed
+    query = parse_qs(urlsplit(url).query).get("q", [""])[0]
+    bing_url = (
+        "https://www.bing.com/news/search?q="
+        + quote_plus(query)
+        + "&format=rss&setmkt=en-US"
+    )
+    failures = []
+
+    for provider, feed_url in (("Bing News RSS", bing_url), ("Google News RSS", url)):
+        try:
+            response = requests.get(feed_url, headers=HEADERS, timeout=(4, 10))
+            response.raise_for_status()
+            if b"<item" not in response.content[:10000].lower():
+                raise ValueError("response was not RSS")
+            feed = feedparser.parse(response.content)
+            if getattr(feed, "bozo", False) and not feed.entries:
+                raise ValueError("invalid or empty RSS response")
+            if not feed.entries:
+                raise ValueError("RSS contained no entries")
+            return feed, provider, failures
+        except requests.HTTPError as error:
+            status = error.response.status_code if error.response is not None else "HTTP"
+            failures.append(f"{provider}: HTTP {status}")
+        except requests.RequestException as error:
+            failures.append(f"{provider}: {type(error).__name__}")
+        except Exception as error:
+            failures.append(f"{provider}: {type(error).__name__}")
+
+    raise RuntimeError("; ".join(failures) or "No RSS provider returned data")
 
 
 def get_news_data():
@@ -45,7 +69,9 @@ def get_news_data():
 
     for category, url in feeds.items():
         try:
-            feed = _fetch_feed(url)
+            feed, provider, provider_failures = _fetch_feed(url)
+            if provider_failures:
+                errors.extend(f"{category} fallback: {failure}" for failure in provider_failures)
             for entry in feed.entries[:10]:
                 title = str(getattr(entry, "title", "")).strip()
                 if not title:
@@ -64,7 +90,7 @@ def get_news_data():
                 headlines.append({
                     "category": category,
                     "title": title,
-                    "source": source_name or "Google News RSS",
+                    "source": source_name or provider,
                     "published": _parse_entry_date(entry),
                     "link": getattr(entry, "link", None),
                 })
@@ -72,7 +98,7 @@ def get_news_data():
             status = error.response.status_code if error.response is not None else "HTTP"
             errors.append(f"{category}: HTTP {status}")
         except requests.RequestException as error:
-            errors.append(f"{category}: {type(error).__name__}")
+            errors.append(f"{category}: {error}")
         except Exception as error:
             errors.append(f"{category}: {type(error).__name__}")
 
@@ -82,7 +108,7 @@ def get_news_data():
     )
     result = {
         "headlines": headlines[:50],
-        "source": "Google News RSS",
+        "source": "Bing News RSS with Google News RSS fallback",
         "source_errors": "; ".join(errors) if errors else "none",
     }
     if not headlines:
