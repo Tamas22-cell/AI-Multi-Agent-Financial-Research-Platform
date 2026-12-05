@@ -142,7 +142,7 @@
           const details = Number.isFinite(quote.price)
             ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, quote.as_of, quote.freshness]
             : ["Daily data unavailable"];
-          addText(list, "li", "", [quote.symbol, ...details].join(" · "));
+          addText(list, "li", "", [quote.symbol, quote.label, ...details].filter(Boolean).join(" · "));
         }
       }
 
