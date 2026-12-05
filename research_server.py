@@ -38,7 +38,7 @@ async def lifespan(app):
         yield
 
 
-app = FastAPI(title="Financial Research API")
+app = FastAPI(title="Financial Research API", lifespan=lifespan)
 origins = [
     origin.strip()
     for origin in os.getenv("RESEARCH_WEB_ORIGINS", "").split(",")
