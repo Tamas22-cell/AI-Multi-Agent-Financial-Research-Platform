@@ -420,6 +420,15 @@ class ReportGenerator:
         self,
         output
     ):
+        spacex_result = next(
+            (agent for agent in output.get("agents", []) if agent.get("agent") == "spacex"),
+            None,
+        )
+        spacex_evidence = spacex_result.get("evidence", {}) if isinstance(spacex_result, dict) else {}
+        spacex_news = spacex_evidence.get("_news_payload") if isinstance(spacex_evidence, dict) else None
+        if not isinstance(spacex_news, dict):
+            spacex_news = get_spacex_news()
+
         report_payload = {
             "run_id": os.getenv("RESEARCH_JOB_ID") or str(uuid4()),
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -429,7 +438,7 @@ class ReportGenerator:
             "version": "1.0",
             "report": output,
             "market_snapshot": build_market_snapshot(output.get("agents", [])),
-            "spacex_news": get_spacex_news(),
+            "spacex_news": spacex_news,
         }
 
         filename = (
