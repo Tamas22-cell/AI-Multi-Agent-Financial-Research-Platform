@@ -17,6 +17,19 @@ class GeopoliticalAgentKeywordTest(TestCase):
         self.assertEqual(result["score"], 0.5)
         self.assertEqual(result["evidence"]["escalation_headlines"], 0)
 
+
+    def test_generic_mentions_and_one_trade_war_reference_stay_neutral(self):
+        result = self.agent.analyze([
+            {"title": "Unhinged for Canada to call dispute with U.S. a trade war, says Trump's tariff chief"},
+            {"title": "Advancing conflict research and response through satellite-derived data"},
+            {"title": "Advancing human control of military AI"},
+            {"title": "Airman runs 2,977 miles honoring 9/11 victims - U.S. Department of War"},
+        ])
+
+        self.assertEqual(result["signal"], "neutral")
+        self.assertEqual(result["score"], 0.5)
+        self.assertEqual(result["evidence"]["escalation_headlines"], 1)
+
     def test_complete_escalation_phrase_triggers_bearish_signal(self):
         result = self.agent.analyze([
             {"title": "War declared after missile attack"},
