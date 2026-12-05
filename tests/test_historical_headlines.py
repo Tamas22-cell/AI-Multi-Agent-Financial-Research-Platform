@@ -20,6 +20,12 @@ RSS_RESPONSE = b"""<?xml version="1.0" encoding="UTF-8"?>
     <source url="https://example.org">Example World</source>
   </item>
   <item>
+    <title>Peace talks advance with new truce</title>
+    <link>https://example.org/d</link>
+    <pubDate>Thu, 03 Dec 2026 14:00:00 GMT</pubDate>
+    <source url="https://example.org">Example World</source>
+  </item>
+  <item>
     <title>Bitcoin market next day</title>
     <link>https://example.net/c</link>
     <pubDate>Fri, 04 Dec 2026 12:00:00 GMT</pubDate>
@@ -36,20 +42,22 @@ class HistoricalHeadlineTest(TestCase):
         with patch("data.historical_headlines.requests.get", return_value=response) as get_request:
             archive = fetch_historical_headlines(date(2026, 12, 3), date(2026, 12, 3))
 
-        self.assertEqual(get_request.call_count, 4)
+        self.assertEqual(get_request.call_count, 5)
         self.assertEqual(len(archive["news"]["2026-12-03"]), 1)
-        self.assertEqual(len(archive["geopolitical"]["2026-12-03"]), 1)
+        self.assertEqual(len(archive["geopolitical"]["2026-12-03"]), 2)
+        query_strings = [call.kwargs["params"]["q"] for call in get_request.call_args_list]
+        self.assertTrue(any("geopolitical_escalation" in family for family in archive["coverage"]["query_families"]))
+        self.assertTrue(any("geopolitical_deescalation" in family for family in archive["coverage"]["query_families"]))
         self.assertTrue(all(
-            "after:2026-12-03" in call.kwargs["params"]["q"]
-            and "before:2026-12-04" in call.kwargs["params"]["q"]
-            for call in get_request.call_args_list
+            "after:2026-12-03" in query and "before:2026-12-04" in query
+            for query in query_strings
         ))
         self.assertEqual(archive["coverage"]["errors"], {})
         self.assertEqual(archive["coverage"]["truncated_days"], [])
         self.assertEqual(archive["coverage"]["effective_days"], 1)
-        self.assertEqual(archive["coverage"]["total_queries"], 4)
+        self.assertEqual(archive["coverage"]["total_queries"], 5)
         self.assertEqual(archive["coverage"]["truncated_query_count"], 0)
-        self.assertEqual(archive["coverage"]["unique_articles_by_agent"], {"news": 1, "geopolitical": 1})
+        self.assertEqual(archive["coverage"]["unique_articles_by_agent"], {"news": 1, "geopolitical": 2})
 
     def test_as_of_window_excludes_future_days(self):
         data = {
