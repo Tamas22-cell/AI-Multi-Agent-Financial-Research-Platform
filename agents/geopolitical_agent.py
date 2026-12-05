@@ -188,6 +188,7 @@ class GeopoliticalAgent:
         energy_event_count = 0
 
         processed_headlines = 0
+        matched_headline_samples = []
 
         # --------------------------------------------------
         # HEADLINE ANALYSIS
@@ -215,6 +216,12 @@ class GeopoliticalAgent:
             headline_escalation = 0.0
             headline_deescalation = 0.0
             headline_energy_risk = 0.0
+            matched_terms = {
+                "severe_escalation": [],
+                "escalation": [],
+                "energy_risk": [],
+                "deescalation": [],
+            }
 
             uncertainty_factor = 1.0
 
@@ -242,6 +249,10 @@ class GeopoliticalAgent:
 
                     if has_negation:
                         adjusted_weight *= 0.20
+
+                    matched_terms["severe_escalation"].append(keyword)
+
+                    matched_terms["escalation"].append(keyword)
 
                     headline_escalation += (
                         adjusted_weight
@@ -279,6 +290,8 @@ class GeopoliticalAgent:
                     if has_negation:
                         adjusted_weight *= 0.25
 
+                    matched_terms["energy_risk"].append(keyword)
+
                     headline_energy_risk += (
                         adjusted_weight
                     )
@@ -289,10 +302,23 @@ class GeopoliticalAgent:
                 deescalation_keywords.items()
             ):
                 if _contains_phrase(title, keyword):
+                    matched_terms["deescalation"].append(keyword)
+
                     headline_deescalation += (
                         weight
                         * uncertainty_factor
                     )
+
+            matched = {
+                group: terms
+                for group, terms in matched_terms.items()
+                if terms
+            }
+            if matched:
+                matched_headline_samples.append({
+                    "title": title,
+                    "matched_terms": matched,
+                })
 
             # Headline classification
 
@@ -608,6 +634,9 @@ class GeopoliticalAgent:
                 ),
                 "energy_event_count": (
                     energy_event_count
+                ),
+                "matched_headline_samples": (
+                    matched_headline_samples[:30]
                 ),
                 "raw_news": (
                     geopolitical_data
