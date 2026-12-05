@@ -450,6 +450,41 @@ def _geopolitical_prediction(signal):
     return "high" if signal == "bearish" else "low"
 
 
+def _geopolitical_signal_diagnostic(signal_date, signal, score, confidence, evidence, headline_data):
+    """Keep enough per-date evidence to explain a geopolitical signal."""
+    evidence_fields = (
+        "processed_headlines",
+        "escalation_headlines",
+        "deescalation_headlines",
+        "mixed_headlines",
+        "escalation_score",
+        "deescalation_score",
+        "energy_risk_score",
+        "geopolitical_balance",
+        "severe_event_count",
+        "energy_event_count",
+    )
+    titles = []
+    seen = set()
+    for item in headline_data:
+        title = item.get("title", "") if isinstance(item, dict) else str(item)
+        title = str(title).strip()
+        normalized = title.casefold()
+        if title and normalized not in seen:
+            titles.append(title)
+            seen.add(normalized)
+
+    return {
+        "signal_date": signal_date.isoformat(),
+        "signal": signal,
+        "score": score,
+        "confidence": confidence,
+        "headline_count": len(headline_data),
+        "headline_titles_sample": titles[:30],
+        "evidence": {key: evidence.get(key) for key in evidence_fields},
+    }
+
+
 def _risk_horizon_summary(records):
     rows = [item for item in records if item["target"] is not None]
     if not rows:
@@ -600,6 +635,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
     headline_signal_dates = {name: set() for name in headline_agents}
     headline_geopolitical_risk_records = {horizon: [] for horizon in horizon_days}
     geopolitical_signal_counts = {"bullish": 0, "neutral": 0, "bearish": 0}
+    geopolitical_signal_diagnostics = []
 
     derivative_start_ms = int(
         datetime.combine(
@@ -743,6 +779,19 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             confidence = float(result.get("confidence", 0.0))
 
             if agent_name == "geopolitical":
+                evidence = result.get("evidence")
+                if not isinstance(evidence, dict):
+                    evidence = {}
+                geopolitical_signal_diagnostics.append(
+                    _geopolitical_signal_diagnostic(
+                        signal_date,
+                        signal,
+                        score,
+                        confidence,
+                        evidence,
+                        headline_data,
+                    )
+                )
                 geopolitical_signal_counts[signal] += 1
                 prediction = _geopolitical_prediction(signal)
                 for horizon, days_forward in horizon_days.items():
@@ -960,6 +1009,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
         "geopolitical_agent": {
             "signal_dates": len(headline_signal_dates["geopolitical"]),
             "signal_counts": geopolitical_signal_counts,
+            "signal_diagnostics": geopolitical_signal_diagnostics,
             "target_definition": "Forward cross-asset realized risk using _future_risk_target; bearish geopolitical signal predicts high risk, while neutral/bullish predicts low risk. Exploratory proxy target, not a causal geopolitical label.",
             "horizons": {h: _risk_horizon_summary(rows) for h, rows in headline_geopolitical_risk_records.items()},
             "samples": [row for rows in headline_geopolitical_risk_records.values() for row in rows],
@@ -1067,6 +1117,21 @@ def main():
         geo["signal_counts"]["bearish"],
     ))
     print("    Target: {}".format(geo["target_definition"]))
+    for diagnostic in geo.get("signal_diagnostics", [])[:3]:
+        evidence = diagnostic["evidence"]
+        title_sample = " | ".join(diagnostic["headline_titles_sample"][:4])
+        print(
+            "    diagnostic · {} · {} score={} · escalation/de-escalation={}/{} · energy={} · balance={} · headlines={}".format(
+                diagnostic["signal_date"],
+                diagnostic["signal"],
+                diagnostic["score"],
+                evidence.get("escalation_headlines"),
+                evidence.get("deescalation_headlines"),
+                evidence.get("energy_risk_score"),
+                evidence.get("geopolitical_balance"),
+                title_sample,
+            )
+        )
     for horizon, stats in geo["horizons"].items():
         print(
             "    {} · n={} · risk accuracy={}% · baseline={}% · balanced={}% · predicted/actual high risk={}/{}".format(
