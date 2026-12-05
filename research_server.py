@@ -102,7 +102,7 @@ def dashboard():
 @app.get("/health")
 @app.get("/api", include_in_schema=False)
 def health():
-    return {"status": "ok", "agents": 9}
+    return {"status": "ok", "agents": 10}
 
 
 @app.post("/runs", status_code=202, dependencies=[Depends(require_token)])
