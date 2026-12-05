@@ -311,7 +311,7 @@ class ReportGenerator:
 
             lines.append(
                 f"{agent_name:15} | "
-                f"{signal:8} | "
+                f"{'MONITOR ONLY' if result.get('role') == 'monitor_only' else signal:12} | "
                 f"score={score:.2f} | "
                 f"confidence={confidence:.2f}"
             )
@@ -366,6 +366,7 @@ class ReportGenerator:
                 "",
                 agent_name,
                 "-" * 78,
+                f"Role        : {'MONITOR ONLY · excluded from consensus' if result.get('role') == 'monitor_only' else 'CONSENSUS INPUT'}",
                 f"Signal      : {signal}",
                 f"Score       : {score:.2f}",
                 f"Confidence  : {confidence:.2f}",
