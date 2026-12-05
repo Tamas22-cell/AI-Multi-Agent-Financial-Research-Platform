@@ -203,17 +203,11 @@ class GeopoliticalAgent:
 
         for item in headlines:
             if isinstance(item, dict):
-                title = str(
-                    item.get(
-                        "title",
-                        ""
-                    )
-                ).lower()
-
+                original_title = str(item.get("title", "")).strip()
+                title = original_title.lower()
             else:
-                title = str(
-                    item
-                ).lower()
+                original_title = str(item).strip()
+                title = original_title.lower()
 
             if not title:
                 continue
@@ -323,7 +317,10 @@ class GeopoliticalAgent:
             }
             if matched:
                 matched_headline_samples.append({
-                    "title": title,
+                    "title": original_title,
+                    "source": item.get("source") if isinstance(item, dict) else None,
+                    "published": item.get("published") if isinstance(item, dict) else None,
+                    "link": item.get("link") if isinstance(item, dict) else None,
                     "matched_terms": matched,
                 })
 
