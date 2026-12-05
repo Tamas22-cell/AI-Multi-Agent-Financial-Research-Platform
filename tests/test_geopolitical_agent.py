@@ -28,10 +28,21 @@ class GeopoliticalAgentKeywordTest(TestCase):
 
         self.assertEqual(result["signal"], "neutral")
         self.assertEqual(result["score"], 0.5)
+        self.assertEqual(result["evidence"]["escalation_headlines"], 0)
+        self.assertEqual(result["evidence"]["matched_headline_samples"], [])
+
+    def test_concrete_tariff_action_is_weak_evidence(self):
+        result = self.agent.analyze([
+            {"title": "New tariffs imposed on Canada"},
+        ])
+
+        self.assertEqual(result["signal"], "neutral")
+        self.assertEqual(result["score"], 0.5)
         self.assertEqual(result["evidence"]["escalation_headlines"], 1)
-        matches = result["evidence"]["matched_headline_samples"]
-        self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0]["matched_terms"]["escalation"], ["trade war"])
+        self.assertEqual(
+            result["evidence"]["matched_headline_samples"][0]["matched_terms"]["escalation"],
+            ["tariffs imposed"],
+        )
 
     def test_complete_escalation_phrase_triggers_bearish_signal(self):
         result = self.agent.analyze([
