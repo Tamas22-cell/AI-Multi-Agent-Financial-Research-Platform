@@ -29,6 +29,9 @@ class GeopoliticalAgentKeywordTest(TestCase):
         self.assertEqual(result["signal"], "neutral")
         self.assertEqual(result["score"], 0.5)
         self.assertEqual(result["evidence"]["escalation_headlines"], 1)
+        matches = result["evidence"]["matched_headline_samples"]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["matched_terms"]["escalation"], ["trade war"])
 
     def test_complete_escalation_phrase_triggers_bearish_signal(self):
         result = self.agent.analyze([
@@ -37,6 +40,9 @@ class GeopoliticalAgentKeywordTest(TestCase):
 
         self.assertEqual(result["signal"], "bearish")
         self.assertEqual(result["evidence"]["escalation_headlines"], 1)
+        matched = result["evidence"]["matched_headline_samples"][0]["matched_terms"]
+        self.assertIn("war declared", matched["severe_escalation"])
+        self.assertIn("missile attack", matched["severe_escalation"])
 
     def test_complete_deescalation_phrase_is_recognized(self):
         result = self.agent.analyze([
