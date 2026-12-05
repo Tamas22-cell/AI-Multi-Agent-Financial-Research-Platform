@@ -4,7 +4,7 @@ import re
 
 def _contains_phrase(text, phrase):
     """Match complete words/phrases, allowing a plural s at the end."""
-    pattern = r"(?<!\\w)" + re.escape(phrase).replace(r"\\ ", r"\\s+") + r"s?(?!\\w)"
+    pattern = r"(?<!\w)" + re.escape(phrase).replace(r"\ ", r"\s+") + r"s?(?!\w)"
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
