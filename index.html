@@ -227,13 +227,33 @@
           addText(card, "p", "agent-summary",
             `Headline coverage · ${recent} within 7 days at report time · ${stale} older · ${unknown} date unknown`);
         }
-        const evidence = Object.entries(evidenceObject)
+        const displayEvidence = { ...evidenceObject };
+        if (agent.agent === "geopolitical" && Array.isArray(newsFeed.headlines)) {
+          const samples = Array.isArray(evidenceObject.matched_headline_samples)
+            ? evidenceObject.matched_headline_samples : [];
+          const unique = new Map();
+          for (const item of [...samples, ...newsFeed.headlines]) {
+            const title = String(item?.title || item?.headline || "").trim().toLowerCase();
+            if (title && !unique.has(title)) unique.set(title, item);
+          }
+          displayEvidence.matched_headline_samples = [...unique.values()];
+          delete displayEvidence.headlines;
+        }
+        const evidence = Object.entries(displayEvidence)
           .filter(([key]) => !["error", "raw_news", "source_errors"].includes(key) && !key.startsWith("_"))
           .sort((a, b) => Number(Array.isArray(b[1])) - Number(Array.isArray(a[1])));
         let rows = 0;
         for (const [key, details] of evidence) {
           if (Array.isArray(details)) {
-            for (const item of details) {
+            const reportTime = Date.parse(generatedAt);
+            const headlineAge = item => {
+              const published = Date.parse(item?.published || item?.as_of);
+              return published <= reportTime ? reportTime - published : Infinity;
+            };
+            const items = agent.agent === "geopolitical"
+              ? [...details].sort((a, b) => headlineAge(a) - headlineAge(b))
+              : details;
+            for (const item of items) {
               if (!item || typeof item !== "object") continue;
               let title = String(item.title || item.headline || "News item");
               const source = String(item.source || item.publisher || "source not included");
@@ -259,6 +279,14 @@
               }
               const attribution = document.createElement("span");
               attribution.textContent = " · " + source + " · " + asOf;
+              if (agent.agent === "geopolitical") {
+                const age = headlineAge(item);
+                if (!Number.isFinite(age)) {
+                  attribution.textContent += " · Publication date unverified";
+                } else if (age > 7 * 86400000) {
+                  attribution.textContent += " · Background (older than 7 days)";
+                }
+              }
               row.appendChild(attribution);
               evidenceList.appendChild(row);
               rows += 1;
