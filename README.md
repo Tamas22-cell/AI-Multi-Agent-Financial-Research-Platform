@@ -653,13 +653,17 @@ The current platform uses data from sources including:
 - Yahoo Finance / yfinance (default and fallback)
 - Binance Futures
 - Blockchain.com
-- Google News RSS
+- Bing News RSS with Google News RSS fallback
+- Bybit V5 public linear derivatives API
+- Blockchain.com Charts API
 
 ### Optional Twelve Data configuration
 
 Set `TWELVE_DATA_API_KEY` in the environment where `main.py` runs. The key is read by the backend data collector and must not be committed to Git or placed in frontend configuration. With no key, existing Yahoo Finance collection continues unchanged. If a Twelve Data request fails, the affected asset falls back to Yahoo Finance and the source is included in the evidence.
 
 The Basic plan is for personal or internal use. Confirm the provider's data license before displaying or redistributing quotes in a public or commercial product.
+
+News sentiment uses only headlines with a valid publication date from the preceding seven days; older, undated and future-dated items do not affect the score. Feed errors, excluded headline counts and coverage are retained in report evidence. Derivatives analysis returns a neutral, low-confidence result when required funding or open-interest metrics are missing or invalid.
 
 The architecture is modular, allowing additional providers and alternative datasets to be integrated later.
 
@@ -720,9 +724,7 @@ Future development may include:
 - Strategy-level backtesting
 - Risk-adjusted performance metrics
 - Automated market alerts
-- Interactive dashboard
-- Database-backed historical storage
-- API layer
+- Interactive dashboard improvements
 - LLM-assisted research synthesis
 - Additional on-chain datasets
 - Advanced derivatives analytics
@@ -772,6 +774,8 @@ BTC-USD Benchmark        : ACTIVE
 Agent Performance        : ACTIVE
 Agent Leaderboard        : ACTIVE
 Automated Reporting      : ACTIVE
+Research API             : ACTIVE
+Hosted PostgreSQL        : ACTIVE when DATABASE_URL is configured
 Adaptive Agent Weights   : FUTURE
 ```
 
@@ -783,31 +787,43 @@ Performance statistics remain pending until sufficient forward benchmark data ha
 
 # Installation
 
-Clone the repository and create a Python virtual environment.
+Clone the repository, create a virtual environment and install dependencies:
 
 ```bash
+git clone https://github.com/Tamas22-cell/AI-Multi-Agent-Financial-Research-Platform.git
+cd AI-Multi-Agent-Financial-Research-Platform
 python -m venv .venv
 ```
 
-### Windows
+Windows PowerShell:
 
-```bash
-.venv\Scripts\activate
-```
-
-Install the required dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the platform:
-
-```bash
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 python main.py
 ```
 
-Each run executes the specialist agents, generates the Orchestrator market assessment, updates the daily signal history, evaluates eligible historical signals and generates the latest reports.
+macOS/Linux:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Each run executes the specialist agents, generates the Orchestrator assessment, updates daily signal history, evaluates eligible historical signals and writes reports under `reports/output`.
+
+### Run the research API locally
+
+Set `RESEARCH_API_TOKEN` to a private random value in the server environment, then start one worker:
+
+```bash
+python -m uvicorn research_server:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Open `http://127.0.0.1:8000/health` to check availability. Local report storage uses SQLite by default. Set `DATABASE_URL` to use PostgreSQL. Do not commit credentials or put API tokens in frontend code.
+
+For the Render and Neon preview setup, migration steps and persistence checks, see [docs/free-deployment.md](docs/free-deployment.md).
 
 ---
 
