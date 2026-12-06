@@ -177,7 +177,7 @@
         addText(list, "li", "", news.status === "unavailable" ? "News feed unavailable." : "No dated headlines found.");
       }
       for (const item of news.items) {
-        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\\/\\//i.test(item.link)) continue;
+        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\/\//i.test(item.link)) continue;
         const row = addText(list, "li", "");
         const link = addText(row, "a", "", item.title);
         link.href = item.link;
