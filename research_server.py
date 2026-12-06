@@ -99,6 +99,11 @@ def dashboard():
     return FileResponse(ROOT / "index.html")
 
 
+@app.get("/showcase", include_in_schema=False)
+def project_showcase():
+    return FileResponse(ROOT / "docs" / "showcase.html", media_type="text/html")
+
+
 @app.get("/health")
 @app.get("/api", include_in_schema=False)
 def health():

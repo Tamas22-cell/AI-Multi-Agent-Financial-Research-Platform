@@ -1,4 +1,8 @@
-![Project Overview](a1bd1258-fce9-40d3-80ee-b45a38b0e324.png)# AI Multi-Agent Financial Research Platform
+![Project Overview](a1bd1258-fce9-40d3-80ee-b45a38b0e324.png)
+
+# AI Multi-Agent Financial Research Platform
+
+[Browse the 24-page project showcase](https://multi-agent-financial-research-n7bi.onrender.com/showcase)
 
 > **A modular Python-based multi-agent financial intelligence system combining 11 specialized research agents, cross-market data, centralized orchestration, signal persistence, forward benchmark evaluation, and agent-level performance tracking.**
 
