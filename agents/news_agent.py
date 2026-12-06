@@ -1,8 +1,10 @@
+from datetime import date, datetime, time, timedelta, timezone
+
 from data.news_data import get_news_data
 
 
 class NewsAgent:
-    def analyze(self, data=None):
+    def analyze(self, data=None, as_of=None):
         news_data = get_news_data() if data is None else data
 
         if (
@@ -122,9 +124,55 @@ class NewsAgent:
         extreme_negative_count = 0
         strong_positive_count = 0
 
-        processed_headlines = 0
+        if as_of is None:
+            report_time = datetime.now(timezone.utc)
+        elif isinstance(as_of, datetime):
+            report_time = as_of
+            if report_time.tzinfo is None:
+                report_time = report_time.replace(tzinfo=timezone.utc)
+            report_time = report_time.astimezone(timezone.utc)
+        elif isinstance(as_of, date):
+            report_time = datetime.combine(as_of, time.max, tzinfo=timezone.utc)
+        else:
+            report_time = datetime.fromisoformat(
+                str(as_of).replace("Z", "+00:00")
+            )
+            if report_time.tzinfo is None:
+                report_time = report_time.replace(tzinfo=timezone.utc)
+            report_time = report_time.astimezone(timezone.utc)
+
+        cutoff = report_time - timedelta(days=7)
+        fresh_headlines = []
+        stale_headlines = 0
+        unknown_date_headlines = 0
 
         for item in headlines:
+            published_value = (
+                (item.get("published") or item.get("updated") or item.get("as_of"))
+                if isinstance(item, dict)
+                else None
+            )
+            try:
+                published = datetime.fromisoformat(
+                    str(published_value).replace("Z", "+00:00")
+                )
+                if published.tzinfo is None:
+                    published = published.replace(tzinfo=timezone.utc)
+                published = published.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                unknown_date_headlines += 1
+                continue
+
+            if published > report_time:
+                unknown_date_headlines += 1
+            elif published < cutoff:
+                stale_headlines += 1
+            else:
+                fresh_headlines.append(item)
+
+        processed_headlines = 0
+
+        for item in fresh_headlines:
             if isinstance(item, dict):
                 title = str(
                     item.get(
@@ -211,6 +259,24 @@ class NewsAgent:
 
                 if headline_bullish >= 2.0:
                     strong_positive_count += 1
+
+        source_errors = (
+            news_data.get("source_errors")
+            if isinstance(news_data, dict)
+            else None
+        )
+        if source_errors and source_errors != "none":
+            risks.append("Some news feeds failed; coverage may be incomplete")
+
+        if processed_headlines < 3:
+            risks.append(
+                "Fewer than 3 recent dated headlines; sentiment evidence is limited"
+            )
+
+        if unknown_date_headlines:
+            risks.append(
+                f"{unknown_date_headlines} headlines with unknown or future dates were excluded"
+            )
 
         total_sentiment_score = (
             bullish_score
@@ -372,6 +438,9 @@ class NewsAgent:
             "risks": risks,
             "evidence": {
                 "processed_headlines": processed_headlines,
+                "fresh_headlines": processed_headlines,
+                "stale_headlines_excluded": stale_headlines,
+                "unknown_date_headlines_excluded": unknown_date_headlines,
                 "bullish_headlines": bullish_headlines,
                 "bearish_headlines": bearish_headlines,
                 "mixed_headlines": mixed_headlines,

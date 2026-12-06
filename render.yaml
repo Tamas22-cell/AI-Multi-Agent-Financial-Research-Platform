@@ -2,20 +2,18 @@ services:
   - type: web
     name: multi-agent-financial-research
     runtime: python
-    branch: feat/twelve-data-market-provider
+    branch: feat/free-render-neon-storage
     region: frankfurt
-    plan: starter
+    plan: free
     numInstances: 1
     buildCommand: python -m pip install -r requirements.txt
     startCommand: python -m uvicorn research_server:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     autoDeployTrigger: checksPass
-    disk:
-      name: research-output
-      mountPath: /opt/render/project/src/reports/output
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.12
+      - key: DATABASE_URL
+        sync: false
       - key: RESEARCH_API_TOKEN
         sync: false

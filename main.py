@@ -1085,6 +1085,8 @@ def main():
         "news",
         "geopolitical",
         "risk",
+        "commodities",
+        "spacex",
     ]
 
     for agent_name in agent_order:

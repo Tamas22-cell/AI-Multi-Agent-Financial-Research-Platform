@@ -32,6 +32,14 @@ def get_stock_data():
         "NVDA": "NVDA",
         "AAPL": "AAPL",
         "MSFT": "MSFT",
+        # Commodity and sector ETF monitoring; these do not alter the
+        # broad-equity signal calculations in StockAgent.
+        "COPX": "COPX",
+        "GLDM": "GLDM",
+        "URA": "URA",
+        "XLE": "XLE",
+        "USO": "USO",
+        "SPCX": "SPCX",
     }
 
     data = {}

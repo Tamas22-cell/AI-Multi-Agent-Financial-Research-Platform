@@ -26,7 +26,7 @@
   <main>
     <div class="eyebrow">Research-only intelligence system</div>
     <h1>AI Multi-Agent<br>Financial Research</h1>
-    <p class="lead">Eight specialist agents contribute to market consensus. The geopolitical agent tracks headlines and events as monitor-only context.</p>
+    <p class="lead">Eight specialist agents contribute to market consensus. The geopolitical, commodities and SpaceX agents provide monitor-only context.</p>
     <div class="status"><span class="dot" id="health-dot"></span><span id="health-text">Checking preview service…</span></div>
 
     <h2 class="section-title">Open the latest research report</h2>
@@ -41,7 +41,8 @@
       <details>
         <summary>Connect to the research API</summary>
         <label>API URL <input id="research-url" type="url" placeholder="https://your-backend.example"></label>
-        <label>Access token <input id="research-token" type="password" autocomplete="off"></label>
+        <label>Access token <input id="research-token" type="password" autocomplete="current-password"></label>
+        <label class="remember-token"><input id="remember-token" type="checkbox" checked> Remember token on this browser</label>
         <button id="load-research" type="button">Load latest report</button>
         <button id="start-research" type="button">Run research</button>
         <p id="research-status" class="feedback" aria-live="polite"></p>
@@ -49,7 +50,7 @@
       <div class="report" id="report" hidden></div>
     </section>
 
-    <h2 class="section-title">Nine specialist agents</h2>
+    <h2 class="section-title">Eleven specialist agents</h2>
     <section class="grid" aria-label="Research agents">
       <article class="card"><h3>Macro</h3><p>Rates, dollar strength and broad market conditions.</p></article>
       <article class="card"><h3>Equities</h3><p>Index breadth, technology leaders and relative strength.</p></article>
@@ -60,6 +61,8 @@
       <article class="card"><h3>Financial news</h3><p>Headline sentiment and event concentration.</p></article>
       <article class="card"><h3>Geopolitical</h3><p>Conflict, sanctions, energy and policy risks.</p></article>
       <article class="card"><h3>Portfolio risk</h3><p>Volatility, correlation and drawdown conditions.</p></article>
+      <article class="card"><h3>Commodities &amp; ETFs</h3><p>Copper miners, gold, uranium, oil and energy ETF momentum. Monitor-only; excluded from consensus.</p></article>
+      <article class="card"><h3>SpaceX</h3><p>SPCX price momentum and sourced Starlink, launch, NASA and defense headlines. Monitor-only.</p></article>
     </section>
 
     <div class="note"><strong>Current preview scope:</strong> the page displays a report you select from your local project. The research engine still runs from the Python CLI; web-triggered research and trading are not enabled.</div>
@@ -132,16 +135,37 @@
       return report;
     }
 
-    function renderMarketContext(payload) {
+    function marketSnapshotFreshness(quote, generatedAt) {
+      const timestamp = Date.parse(quote.as_of || "");
+      if (!Number.isFinite(timestamp)) return "Freshness unknown";
+
+      const dateLabel = new Intl.DateTimeFormat("en-US", {
+        timeZone: "UTC", month: "short", day: "numeric", year: "numeric"
+      }).format(new Date(timestamp));
+      const asOfDate = new Date(timestamp).toISOString().slice(0, 10);
+      const reportTimestamp = Date.parse(generatedAt || "");
+      const reportDate = Number.isFinite(reportTimestamp)
+        ? new Date(reportTimestamp).toISOString().slice(0, 10) : "";
+      const crypto = ["BTC-USD", "ETH-USD"].includes(String(quote.symbol || "").toUpperCase());
+
+      if (quote.freshness === "stale") return "Stale data · " + dateLabel;
+      if (quote.freshness === "unknown") return "Freshness unknown · " + dateLabel;
+      if (!crypto && quote.interval === "1d" && reportDate && asOfDate < reportDate) {
+        return "Last market close · " + dateLabel;
+      }
+      return "Daily data · " + dateLabel;
+    }
+
+    function renderMarketContext(payload, generatedAt) {
       if (Array.isArray(payload.market_snapshot)) {
         addText(reportRoot, "h3", "section-title", "Daily market snapshot");
         const list = addText(reportRoot, "ul", "evidence");
         for (const quote of payload.market_snapshot) {
           if (!isObject(quote)) continue;
           const details = Number.isFinite(quote.price)
-            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, quote.as_of, quote.freshness]
+            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, marketSnapshotFreshness(quote, generatedAt)]
             : ["Daily data unavailable"];
-          addText(list, "li", "", [quote.symbol, ...details].join(" · "));
+          addText(list, "li", "", [quote.symbol, quote.label, ...details].filter(Boolean).join(" · "));
         }
       }
 
@@ -162,7 +186,6 @@
         addText(row, "span", "", " · " + item.source + " · " + item.published);
       }
     }
-
     function renderReport(payload) {
       const report = validateReport(payload);
 
@@ -200,13 +223,57 @@
         const evidenceObject = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? agent.evidence : {};
         const metadata = evidenceObject._metadata && typeof evidenceObject._metadata === "object" ? evidenceObject._metadata : {};
         const globalMetadata = metadata.source ? metadata : {};
-        const evidence = Object.entries(evidenceObject)
-          .filter(([key]) => key !== "_metadata")
+        if (typeof evidenceObject.error === "string" && evidenceObject.error.trim()) {
+          addText(card, "p", "feedback error", "Source error · " + evidenceObject.error);
+        }
+        const newsFeed = evidenceObject.raw_news || evidenceObject;
+        if (typeof newsFeed.source_errors === "string" &&
+            newsFeed.source_errors.trim() && newsFeed.source_errors !== "none") {
+          addText(card, "p", "feedback error", "Feed issues · " + newsFeed.source_errors);
+        }
+        if (["news", "geopolitical"].includes(agent.agent) && Array.isArray(newsFeed.headlines)) {
+          const reportTime = Date.parse(generatedAt);
+          let recent = 0, stale = 0, unknown = 0;
+          for (const headline of newsFeed.headlines) {
+            const published = Date.parse(headline?.published);
+            if (!Number.isFinite(published) || !Number.isFinite(reportTime) || published > reportTime) {
+              unknown++;
+            } else if (reportTime - published > 7 * 86400000) {
+              stale++;
+            } else {
+              recent++;
+            }
+          }
+          addText(card, "p", "agent-summary",
+            `Headline coverage · ${recent} within 7 days at report time · ${stale} older · ${unknown} date unknown`);
+        }
+        const displayEvidence = { ...evidenceObject };
+        if (agent.agent === "geopolitical" && Array.isArray(newsFeed.headlines)) {
+          const samples = Array.isArray(evidenceObject.matched_headline_samples)
+            ? evidenceObject.matched_headline_samples : [];
+          const unique = new Map();
+          for (const item of [...samples, ...newsFeed.headlines]) {
+            const title = String(item?.title || item?.headline || "").trim().toLowerCase();
+            if (title && !unique.has(title)) unique.set(title, item);
+          }
+          displayEvidence.matched_headline_samples = [...unique.values()];
+          delete displayEvidence.headlines;
+        }
+        const evidence = Object.entries(displayEvidence)
+          .filter(([key]) => !["error", "raw_news", "source_errors"].includes(key) && !key.startsWith("_"))
           .sort((a, b) => Number(Array.isArray(b[1])) - Number(Array.isArray(a[1])));
         let rows = 0;
         for (const [key, details] of evidence) {
           if (Array.isArray(details)) {
-            for (const item of details) {
+            const reportTime = Date.parse(generatedAt);
+            const headlineAge = item => {
+              const published = Date.parse(item?.published || item?.as_of);
+              return published <= reportTime ? reportTime - published : Infinity;
+            };
+            const items = agent.agent === "geopolitical"
+              ? [...details].sort((a, b) => headlineAge(a) - headlineAge(b))
+              : details;
+            for (const item of items) {
               if (!item || typeof item !== "object") continue;
               let title = String(item.title || item.headline || "News item");
               const source = String(item.source || item.publisher || "source not included");
@@ -232,6 +299,14 @@
               }
               const attribution = document.createElement("span");
               attribution.textContent = " · " + source + " · " + asOf;
+              if (agent.agent === "geopolitical") {
+                const age = headlineAge(item);
+                if (!Number.isFinite(age)) {
+                  attribution.textContent += " · Publication date unverified";
+                } else if (age > 7 * 86400000) {
+                  attribution.textContent += " · Background (older than 7 days)";
+                }
+              }
               row.appendChild(attribution);
               evidenceList.appendChild(row);
               rows += 1;
@@ -247,8 +322,9 @@
               .map(([field, value]) => field + "=" + value)
               .join(" · ");
             const row = document.createElement("li");
-            const freshnessLabel = details.freshness === "stale" ? " · Stale daily data"
-              : details.freshness === "unknown" ? " · Freshness unknown" : "";
+            const freshness = details.freshness || fieldMetadata.freshness || globalMetadata.freshness;
+            const freshnessLabel = freshness === "stale" ? " · Stale data"
+              : freshness === "unknown" ? " · Freshness unknown" : "";
             row.textContent = key + " · " + source + " · " + asOf + freshnessLabel + (values ? " · " + values : "");
             evidenceList.appendChild(row);
             rows += 1;
@@ -268,7 +344,7 @@
         agentGrid.appendChild(card);
       }
       reportRoot.appendChild(agentGrid);
-      renderMarketContext(payload);
+      renderMarketContext(payload, generatedAt);
       reportRoot.hidden = false;
     }
 
@@ -292,6 +368,63 @@
     const researchStatus = document.getElementById("research-status");
     const loadResearch = document.getElementById("load-research");
     const startResearch = document.getElementById("start-research");
+    const tokenInput = document.getElementById("research-token");
+    const researchUrlInput = document.getElementById("research-url");
+    const rememberToken = document.getElementById("remember-token");
+    const tokenStorageKey = "research-api-token";
+    const apiUrlStorageKey = "research-api-url";
+
+    try {
+      researchUrlInput.value = localStorage.getItem(apiUrlStorageKey) || window.location.origin;
+    } catch {
+      researchUrlInput.value = window.location.origin;
+    }
+
+    function saveResearchUrlPreference() {
+      try {
+        const url = researchUrlInput.value.trim() || window.location.origin;
+        researchUrlInput.value = url;
+        localStorage.setItem(apiUrlStorageKey, url);
+      } catch {
+        researchStatus.textContent = "This browser blocked local settings storage.";
+      }
+    }
+
+    researchUrlInput.addEventListener("change", saveResearchUrlPreference);
+    researchUrlInput.addEventListener("blur", saveResearchUrlPreference);
+
+    try {
+      const savedToken = localStorage.getItem(tokenStorageKey);
+      if (savedToken) {
+        tokenInput.value = savedToken;
+        rememberToken.checked = true;
+        researchStatus.textContent = "Access token is saved in this browser.";
+      } else {
+        researchStatus.textContent = "Enter the token once; it will be remembered on this browser.";
+      }
+    } catch {
+      rememberToken.checked = false;
+      researchStatus.textContent = "This browser blocked local token storage.";
+    }
+
+    function saveTokenPreference() {
+      try {
+        if (rememberToken.checked && tokenInput.value.trim()) {
+          localStorage.setItem(tokenStorageKey, tokenInput.value.trim());
+          researchStatus.textContent = "Access token saved in this browser.";
+        } else {
+          localStorage.removeItem(tokenStorageKey);
+          researchStatus.textContent = "Token will not be remembered on this browser.";
+        }
+      } catch {
+        researchStatus.textContent = "This browser blocked local token storage.";
+      }
+    }
+
+    tokenInput.addEventListener("input", saveTokenPreference);
+    tokenInput.addEventListener("change", saveTokenPreference);
+    tokenInput.addEventListener("blur", saveTokenPreference);
+    rememberToken.addEventListener("change", saveTokenPreference);
 
     async function useResearchApi(start) {
       loadResearch.disabled = true;

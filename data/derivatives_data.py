@@ -1,196 +1,148 @@
+"""Fetch crypto derivatives metrics from Bybit V5 public linear markets."""
+
 from datetime import datetime, timezone
 
 import requests
 
 
-BASE_URL = "https://fapi.binance.com"
-FUTURES_DATA_URL = "https://fapi.binance.com/futures/data"
-SOURCE_NAME = "Binance Futures API"
+BYBIT_BASE_URL = "https://api.bybit.com"
+SOURCE_NAME = "Bybit V5 public linear API"
+SYMBOLS = ("BTCUSDT", "ETHUSDT")
 
 
-def _safe_get(url, params=None):
+def _safe_get(path, params):
     response = requests.get(
-        url,
+        f"{BYBIT_BASE_URL}{path}",
         params=params,
-        timeout=10,
+        timeout=(5, 15),
+        headers={"Accept": "application/json", "User-Agent": "MultiAgentFinancialResearch/1.0"},
     )
-
     response.raise_for_status()
-
-    return response.json()
-
-
-def _as_of(timestamp_ms):
-    if timestamp_ms is None:
-        return None
-
-    try:
-        return datetime.fromtimestamp(
-            float(timestamp_ms) / 1000,
-            tz=timezone.utc,
-        ).isoformat()
-    except (TypeError, ValueError, OSError):
-        return None
-
-
-def _get_open_interest_history(symbol):
-    try:
-        history = _safe_get(
-            f"{FUTURES_DATA_URL}/openInterestHist",
-            params={
-                "symbol": symbol,
-                "period": "1h",
-                "limit": 25,
-            },
+    payload = response.json()
+    if payload.get("retCode") != 0:
+        raise RuntimeError(
+            f"Bybit API error {payload.get('retCode')}: "
+            f"{payload.get('retMsg', 'unknown error')}"
         )
-
-        if not history or len(history) < 2:
-            return {
-                "oi_change_1h_pct": 0.0,
-                "oi_change_24h_pct": 0.0,
-            }
-
-        latest_oi = float(history[-1]["sumOpenInterest"])
-        previous_oi = float(history[-2]["sumOpenInterest"])
-        oldest_oi = float(history[0]["sumOpenInterest"])
-
-        oi_change_1h = 0.0
-        if previous_oi > 0:
-            oi_change_1h = (
-                (latest_oi - previous_oi) / previous_oi
-            ) * 100
-
-        oi_change_24h = 0.0
-        if oldest_oi > 0:
-            oi_change_24h = (
-                (latest_oi - oldest_oi) / oldest_oi
-            ) * 100
-
-        return {
-            "oi_change_1h_pct": round(oi_change_1h, 2),
-            "oi_change_24h_pct": round(oi_change_24h, 2),
-        }
-
-    except Exception:
-        return {
-            "oi_change_1h_pct": 0.0,
-            "oi_change_24h_pct": 0.0,
-        }
+    return payload.get("result", {})
 
 
-def _get_funding_history(symbol):
-    try:
-        history = _safe_get(
-            f"{BASE_URL}/fapi/v1/fundingRate",
-            params={
-                "symbol": symbol,
-                "limit": 8,
-            },
-        )
+def _change_pct(values, key):
+    points = []
+    for item in values:
+        try:
+            points.append((int(item["timestamp"]), float(item[key])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    points.sort()
+    if len(points) < 25 or any(
+        current[0] - previous[0] != 3_600_000
+        for previous, current in zip(points, points[1:])
+    ):
+        raise RuntimeError("Incomplete Bybit hourly open-interest history")
+    latest = points[-1][1]
+    previous = points[-2][1]
+    oldest = points[-25][1]
+    if previous <= 0 or oldest <= 0:
+        raise RuntimeError("Invalid Bybit open-interest baseline")
+    return round((latest - previous) / previous * 100, 2), round((latest - oldest) / oldest * 100, 2)
 
-        if not history:
-            return {
-                "avg_funding_8_periods_pct": 0.0,
-                "funding_trend": "neutral",
-            }
 
-        funding_rates = [
-            float(item["fundingRate"]) * 100
-            for item in history
-        ]
-
-        avg_funding = sum(funding_rates) / len(funding_rates)
-        first_funding = funding_rates[0]
-        latest_funding = funding_rates[-1]
-
-        if latest_funding > first_funding:
-            funding_trend = "rising"
-        elif latest_funding < first_funding:
-            funding_trend = "falling"
-        else:
-            funding_trend = "neutral"
-
-        return {
-            "avg_funding_8_periods_pct": round(avg_funding, 4),
-            "funding_trend": funding_trend,
-        }
-
-    except Exception:
-        return {
-            "avg_funding_8_periods_pct": 0.0,
-            "funding_trend": "neutral",
-        }
+def _funding_history_stats(history):
+    rates = []
+    for item in history:
+        try:
+            rates.append(
+                (int(item["fundingRateTimestamp"]), float(item["fundingRate"]) * 100)
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    rates.sort()
+    if not rates:
+        raise RuntimeError("Bybit returned no funding history")
+    average = sum(rate for _, rate in rates) / len(rates)
+    first, latest = rates[0][1], rates[-1][1]
+    trend = "rising" if latest > first else "falling" if latest < first else "neutral"
+    return round(average, 4), trend
 
 
 def _get_symbol_data(symbol):
-    funding_json = _safe_get(
-        f"{BASE_URL}/fapi/v1/premiumIndex",
-        params={"symbol": symbol},
+    ticker_result = _safe_get(
+        "/v5/market/tickers", {"category": "linear", "symbol": symbol}
+    )
+    tickers = ticker_result.get("list", [])
+    if not tickers:
+        raise RuntimeError(f"Bybit returned no linear-market ticker for {symbol}")
+    ticker = tickers[0]
+
+    try:
+        mark_price = float(ticker["markPrice"])
+        funding_rate = float(ticker["fundingRate"]) * 100
+        open_interest = float(ticker["openInterest"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise RuntimeError(f"Bybit ticker is missing required {symbol} fields") from error
+
+    oi_notional = float(ticker.get("openInterestValue") or open_interest * mark_price)
+
+    funding_result = _safe_get(
+        "/v5/market/funding/history",
+        {"category": "linear", "symbol": symbol, "limit": 8},
+    )
+    avg_history, funding_trend = _funding_history_stats(
+        funding_result.get("list", [])
     )
 
-    oi_json = _safe_get(
-        f"{BASE_URL}/fapi/v1/openInterest",
-        params={"symbol": symbol},
+    oi_result = _safe_get(
+        "/v5/market/open-interest",
+        {
+            "category": "linear",
+            "symbol": symbol,
+            "intervalTime": "1h",
+            "limit": 25,
+        },
     )
-
-    mark_price = float(funding_json["markPrice"])
-    funding_rate = float(funding_json["lastFundingRate"]) * 100
-    open_interest = float(oi_json["openInterest"])
-    oi_notional = open_interest * mark_price
-
-    oi_history = _get_open_interest_history(symbol)
-    funding_history = _get_funding_history(symbol)
+    oi_history = oi_result.get("list", [])
+    oi_1h, oi_24h = _change_pct(oi_history, "openInterest")
 
     return {
         "symbol": symbol,
         "mark_price": round(mark_price, 2),
         "funding_rate_pct": round(funding_rate, 4),
-        "avg_funding_8_periods_pct": funding_history["avg_funding_8_periods_pct"],
-        "funding_trend": funding_history["funding_trend"],
+        "avg_funding_8_periods_pct": avg_history,
+        "funding_trend": funding_trend,
         "open_interest": round(open_interest, 2),
         "open_interest_notional": round(oi_notional, 2),
-        "oi_change_1h_pct": oi_history["oi_change_1h_pct"],
-        "oi_change_24h_pct": oi_history["oi_change_24h_pct"],
+        "oi_change_1h_pct": oi_1h,
+        "oi_change_24h_pct": oi_24h,
         "source": SOURCE_NAME,
-        "as_of": _as_of(funding_json.get("time")),
+        "as_of": datetime.now(timezone.utc).isoformat(),
     }
 
 
 def get_derivatives_data():
-    symbols = ["BTCUSDT", "ETHUSDT"]
-    data = {}
-
     try:
-        for symbol in symbols:
-            data[symbol] = _get_symbol_data(symbol)
-
-        funding_rates = [item["funding_rate_pct"] for item in data.values()]
-        funding_averages = [item["avg_funding_8_periods_pct"] for item in data.values()]
-        oi_1h_changes = [item["oi_change_1h_pct"] for item in data.values()]
-        oi_24h_changes = [item["oi_change_24h_pct"] for item in data.values()]
-
-        avg_funding = sum(funding_rates) / len(funding_rates) if funding_rates else 0.0
-        avg_historical_funding = sum(funding_averages) / len(funding_averages) if funding_averages else 0.0
-        avg_oi_change_1h = sum(oi_1h_changes) / len(oi_1h_changes) if oi_1h_changes else 0.0
-        avg_oi_change_24h = sum(oi_24h_changes) / len(oi_24h_changes) if oi_24h_changes else 0.0
-        total_oi_notional = sum(item["open_interest_notional"] for item in data.values())
-
+        data = {symbol: _get_symbol_data(symbol) for symbol in SYMBOLS}
         data["summary"] = {
-            "avg_funding_rate_pct": round(avg_funding, 4),
-            "avg_funding_8_periods_pct": round(avg_historical_funding, 4),
-            "avg_oi_change_1h_pct": round(avg_oi_change_1h, 2),
-            "avg_oi_change_24h_pct": round(avg_oi_change_24h, 2),
-            "total_open_interest_notional": round(total_oi_notional, 2),
-            "source": SOURCE_NAME,
-            "as_of": max(
-                (item["as_of"] for item in data.values() if item.get("as_of")),
-                default=None,
+            "avg_funding_rate_pct": round(
+                sum(item["funding_rate_pct"] for item in data.values()) / len(data), 4
             ),
+            "avg_funding_8_periods_pct": round(
+                sum(item["avg_funding_8_periods_pct"] for item in data.values())
+                / len(data),
+                4,
+            ),
+            "avg_oi_change_1h_pct": round(
+                sum(item["oi_change_1h_pct"] for item in data.values()) / len(data), 2
+            ),
+            "avg_oi_change_24h_pct": round(
+                sum(item["oi_change_24h_pct"] for item in data.values()) / len(data), 2
+            ),
+            "total_open_interest_notional": round(
+                sum(item["open_interest_notional"] for item in data.values()), 2
+            ),
+            "source": SOURCE_NAME,
+            "as_of": datetime.now(timezone.utc).isoformat(),
         }
-
         return data
-
     except Exception as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": f"Bybit derivatives unavailable: {error}"}

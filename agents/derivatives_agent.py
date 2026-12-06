@@ -1,3 +1,5 @@
+import math
+
 from data.derivatives_data import get_derivatives_data
 
 
@@ -40,6 +42,43 @@ class DerivativesAgent:
             "summary",
             {}
         )
+        btc = btc if isinstance(btc, dict) else {}
+        eth = eth if isinstance(eth, dict) else {}
+        summary = summary if isinstance(summary, dict) else {}
+
+        required_values = (
+            ("BTCUSDT.funding_rate_pct", btc.get("funding_rate_pct")),
+            ("ETHUSDT.funding_rate_pct", eth.get("funding_rate_pct")),
+            ("summary.avg_funding_rate_pct", summary.get("avg_funding_rate_pct")),
+            ("summary.avg_funding_8_periods_pct", summary.get("avg_funding_8_periods_pct")),
+            ("summary.avg_oi_change_1h_pct", summary.get("avg_oi_change_1h_pct")),
+            ("summary.avg_oi_change_24h_pct", summary.get("avg_oi_change_24h_pct")),
+        )
+        missing = []
+        for field, value in required_values:
+            try:
+                if value is None or not math.isfinite(float(value)):
+                    missing.append(field)
+            except (TypeError, ValueError, OverflowError):
+                missing.append(field)
+
+        for symbol, record in (("BTCUSDT", btc), ("ETHUSDT", eth)):
+            if record.get("funding_trend") not in {"rising", "falling", "neutral"}:
+                missing.append(f"{symbol}.funding_trend")
+
+        if missing:
+            message = "Missing or invalid required derivatives metrics: " + ", ".join(missing)
+            evidence = dict(derivatives_data)
+            evidence["error"] = message
+            return {
+                "agent": "derivatives",
+                "signal": "neutral",
+                "score": 0.50,
+                "confidence": 0.25,
+                "summary": "Incomplete derivatives data; no directional score was assigned.",
+                "risks": [message],
+                "evidence": evidence,
+            }
 
         btc_funding = float(
             btc.get(

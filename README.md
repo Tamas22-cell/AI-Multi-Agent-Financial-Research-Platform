@@ -1,6 +1,10 @@
-![Project Overview](a1bd1258-fce9-40d3-80ee-b45a38b0e324.png)# AI Multi-Agent Financial Research Platform
+![Project Overview](a1bd1258-fce9-40d3-80ee-b45a38b0e324.png)
 
-> **A modular Python-based multi-agent financial intelligence system combining 9 specialized research agents, cross-market data, centralized orchestration, signal persistence, forward benchmark evaluation, and agent-level performance tracking.**
+# AI Multi-Agent Financial Research Platform
+
+[Browse the 24-page project showcase](https://multi-agent-financial-research-n7bi.onrender.com/showcase)
+
+> **A modular Python-based multi-agent financial intelligence system combining 11 specialized research agents, cross-market data, centralized orchestration, signal persistence, forward benchmark evaluation, and agent-level performance tracking.**
 
 ---
 
@@ -8,7 +12,7 @@
 
 The **AI Multi-Agent Financial Research Platform** is an experimental financial intelligence and research system built around a modular multi-agent architecture.
 
-Instead of relying on a single analytical model, the platform separates financial research into **9 specialized agents**, each responsible for a distinct market domain:
+Instead of relying on a single analytical model, the platform separates financial research into **11 specialized agents**: eight consensus agents and three monitor-only agents that do not affect the market consensus.
 
 - Macroeconomics
 - Equities
@@ -19,8 +23,10 @@ Instead of relying on a single analytical model, the platform separates financia
 - Financial news
 - Geopolitical risk
 - Portfolio and market risk
+- Commodities and ETF monitoring (monitor-only)
+- SpaceX market and headline monitoring (monitor-only)
 
-Each agent independently analyzes its domain and produces a structured output containing a **signal, score, confidence level, supporting evidence, and identified risks**.
+Each consensus agent independently analyzes its domain and produces a structured output containing a **signal, score, confidence level, supporting evidence, and identified risks**.
 
 A central **Orchestrator** then combines these independent assessments into a unified market view.
 
@@ -47,7 +53,9 @@ The platform also records daily signals, captures benchmark prices, evaluates fo
      MARKET AGENTS              INTELLIGENCE AGENTS          RISK LAYER
 
      Macro Agent                News Agent                   Risk Agent
-     Stock Agent                Geopolitical Agent
+     Stock Agent                Geopolitical Agent (monitor-only)
+     Commodities Agent (monitor-only)
+     SpaceX Agent (monitor-only)
      Crypto Agent
      OnChain Agent
      Derivatives Agent
@@ -77,7 +85,7 @@ The platform also records daily signals, captures benchmark prices, evaluates fo
 
 # Multi-Agent Research Engine
 
-The platform currently contains **9 specialized analytical agents**.
+The platform currently contains **11 specialized analytical agents: eight consensus agents and three monitor-only agents**.
 
 | Agent | Primary Role | Benchmark |
 |---|---|---|
@@ -88,8 +96,10 @@ The platform currently contains **9 specialized analytical agents**.
 | **Derivatives Agent** | Funding rates, open interest and positioning | BTC-USD |
 | **Technical Agent** | RSI, EMA structure, MACD and price momentum | SPY |
 | **News Agent** | Financial news sentiment and event concentration | SPY |
-| **Geopolitical Agent** | Conflict, sanctions, energy and geopolitical risk | SPY |
+| **Geopolitical Agent** | Conflict, sanctions, energy and geopolitical risk; monitor-only, no consensus vote | — |
 | **Risk Agent** | Volatility, correlations and drawdown conditions | SPY |
+| **Commodities Agent** | COPX, GLDM, URA, XLE and USO price momentum; monitor-only, no consensus vote | — |
+| **SpaceX Agent** | SPCX price momentum and sourced SpaceX headlines; monitor-only, no consensus vote | — |
 
 Every agent returns a structured research result containing:
 
@@ -283,6 +293,18 @@ The Geopolitical Agent analyzes developments involving:
 - Event concentration
 
 This layer is designed to capture market risks that may not immediately appear in price-based indicators.
+
+---
+
+# Commodities and ETF Monitoring
+
+The Commodities Agent monitors daily and 7-day price momentum for copper miners (COPX), gold (GLDM), uranium and nuclear energy (URA), energy companies (XLE), and crude oil futures (USO). It is monitor-only and does not contribute to the market consensus.
+
+---
+
+# SpaceX Market and News Monitoring
+
+The SpaceX Agent monitors SPCX price momentum and recent sourced headlines. Headline topics are grouped into Starlink, launches, NASA, and defense-contract themes. News tags provide context and do not claim a causal effect on price. The agent is monitor-only and does not contribute to the market consensus.
 
 ---
 
@@ -635,13 +657,17 @@ The current platform uses data from sources including:
 - Yahoo Finance / yfinance (default and fallback)
 - Binance Futures
 - Blockchain.com
-- Google News RSS
+- Bing News RSS with Google News RSS fallback
+- Bybit V5 public linear derivatives API
+- Blockchain.com Charts API
 
 ### Optional Twelve Data configuration
 
 Set `TWELVE_DATA_API_KEY` in the environment where `main.py` runs. The key is read by the backend data collector and must not be committed to Git or placed in frontend configuration. With no key, existing Yahoo Finance collection continues unchanged. If a Twelve Data request fails, the affected asset falls back to Yahoo Finance and the source is included in the evidence.
 
 The Basic plan is for personal or internal use. Confirm the provider's data license before displaying or redistributing quotes in a public or commercial product.
+
+News sentiment uses only headlines with a valid publication date from the preceding seven days; older, undated and future-dated items do not affect the score. Feed errors, excluded headline counts and coverage are retained in report evidence. Derivatives analysis returns a neutral, low-confidence result when required funding or open-interest metrics are missing or invalid.
 
 The architecture is modular, allowing additional providers and alternative datasets to be integrated later.
 
@@ -702,9 +728,7 @@ Future development may include:
 - Strategy-level backtesting
 - Risk-adjusted performance metrics
 - Automated market alerts
-- Interactive dashboard
-- Database-backed historical storage
-- API layer
+- Interactive dashboard improvements
 - LLM-assisted research synthesis
 - Additional on-chain datasets
 - Advanced derivatives analytics
@@ -743,7 +767,7 @@ Agents, datasets, benchmarks and evaluation methods should be replaceable withou
 
 ```text
 Multi-Agent Engine       : ACTIVE
-Specialized Agents       : 9
+Specialized Agents       : 11 (8 consensus, 3 monitor-only)
 Central Orchestrator     : ACTIVE
 Signal History           : ACTIVE
 SPY Benchmark            : ACTIVE
@@ -754,6 +778,8 @@ BTC-USD Benchmark        : ACTIVE
 Agent Performance        : ACTIVE
 Agent Leaderboard        : ACTIVE
 Automated Reporting      : ACTIVE
+Research API             : ACTIVE
+Hosted PostgreSQL        : ACTIVE when DATABASE_URL is configured
 Adaptive Agent Weights   : FUTURE
 ```
 
@@ -765,31 +791,43 @@ Performance statistics remain pending until sufficient forward benchmark data ha
 
 # Installation
 
-Clone the repository and create a Python virtual environment.
+Clone the repository, create a virtual environment and install dependencies:
 
 ```bash
+git clone https://github.com/Tamas22-cell/AI-Multi-Agent-Financial-Research-Platform.git
+cd AI-Multi-Agent-Financial-Research-Platform
 python -m venv .venv
 ```
 
-### Windows
+Windows PowerShell:
 
-```bash
-.venv\Scripts\activate
-```
-
-Install the required dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the platform:
-
-```bash
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 python main.py
 ```
 
-Each run executes the specialist agents, generates the Orchestrator market assessment, updates the daily signal history, evaluates eligible historical signals and generates the latest reports.
+macOS/Linux:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Each run executes the specialist agents, generates the Orchestrator assessment, updates daily signal history, evaluates eligible historical signals and writes reports under `reports/output`.
+
+### Run the research API locally
+
+Set `RESEARCH_API_TOKEN` to a private random value in the server environment, then start one worker:
+
+```bash
+python -m uvicorn research_server:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Open `http://127.0.0.1:8000/health` to check availability. Local report storage uses SQLite by default. Set `DATABASE_URL` to use PostgreSQL. Do not commit credentials or put API tokens in frontend code.
+
+For the Render and Neon preview setup, migration steps and persistence checks, see [docs/free-deployment.md](docs/free-deployment.md).
 
 ---
 
@@ -830,14 +868,16 @@ python historical_backtest.py --period 2y --cost-bps-per-side 10
 
 The cost option applies the chosen basis-point cost at each entry and exit. It defaults to zero because actual venue costs were not provided.
 
-The replay uses historical Yahoo Finance data and the existing Macro, Stock, Crypto, and Technical agent rules. At each historical signal date, it builds inputs only from data available on or before that date, then evaluates later SPY or BTC-USD closes using the same movement thresholds and horizons as the live evaluator.
+The price-based replay uses historical Yahoo Finance data and the Macro, Stock, Crypto, and Technical agent rules. At each historical signal date, it builds inputs only from data available on or before that date, then evaluates later SPY or BTC-USD closes using the same movement thresholds and horizons as the live evaluator. The script also reports separate exploratory replays for on-chain data, derivatives, financial news, geopolitics, and forward risk-state classification; source coverage and sample counts vary. Commodities and SpaceX are not yet included in historical replay.
 
-Results are written to `reports/output/historical_backtest.json`. The summary reports threshold-based classification accuracy, directional signal coverage, directional sign hit rate, thresholded directional accuracy, the benchmark's average return, and average gross directional return. Sign hit rate checks whether a bullish/bearish signal matches the positive/negative benchmark return and ignores exactly zero returns. Thresholded directional accuracy applies the same three-class movement thresholds as evaluation.py. Coverage is the share of evaluated signals that are bullish/bearish. For gross directional return, bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x. It excludes fees, slippage, funding, position sizing, and portfolio constraints, so it is not realized or investable performance. Daily 7-day and 30-day signal windows overlap, so their averages are not independent trades. The summary also reports a separate non-overlapping hypothetical sequence for each horizon: it enters bullish/bearish signals, holds until the selected horizon ends, skips new signals during an open position, and stays in cash for neutral signals. It reports trade count, strategy gross and net compounded returns, a buy-and-hold benchmark compounded over the same selected trade windows, net excess versus that gross benchmark, and maximum drawdown marked at daily closes while positions are open. The cost setting affects strategy entry and exit only; the benchmark stays gross. Funding, position sizing, and portfolio constraints are excluded, so results remain hypothetical and are not realized or investable performance. This exploratory analysis does not change `signal_history.json` or the live leaderboard. The current ticker set also creates survivorship bias. The Risk Agent is excluded because it assesses portfolio risk rather than predicting benchmark direction; it needs a separate, validated forward risk-state target. On-chain, derivatives, financial news, and geopolitical agents are excluded until their historical inputs can be replayed from reliable archives.
+Compare results alongside the number of usable observations and directional coverage for each agent and horizon. Historical headline search can miss articles and returns the archive as it exists today. Publication-date filtering reduces look-ahead risk, but it does not reconstruct the exact feed an analyst would have seen at each signal date. Missing derivatives history reduces the sample. Treat accuracy on small or uneven samples as exploratory.
+
+Results are written to `reports/output/historical_backtest.json`. The summary reports threshold-based classification accuracy, directional signal coverage, directional sign hit rate, thresholded directional accuracy, the benchmark's average return, and average gross directional return. Sign hit rate checks whether a bullish/bearish signal matches the positive/negative benchmark return and ignores exactly zero returns. Thresholded directional accuracy applies the same three-class movement thresholds as evaluation.py. Coverage is the share of evaluated signals that are bullish/bearish. For gross directional return, bullish applies +1x benchmark return, bearish applies -1x, and neutral applies 0x. It excludes fees, slippage, funding, position sizing, and portfolio constraints, so it is not realized or investable performance. Daily 7-day and 30-day signal windows overlap, so their averages are not independent trades. The summary also reports a separate non-overlapping hypothetical sequence for each horizon: it enters bullish/bearish signals, holds until the selected horizon ends, skips new signals during an open position, and stays in cash for neutral signals. It reports trade count, strategy gross and net compounded returns, a buy-and-hold benchmark compounded over the same selected trade windows, net excess versus that gross benchmark, and maximum drawdown marked at daily closes while positions are open. The cost setting affects strategy entry and exit only; the benchmark stays gross. Funding, position sizing, and portfolio constraints are excluded, so results remain hypothetical and are not realized or investable performance. These exploratory analyses do not change `signal_history.json` or the live leaderboard. The current ticker set also creates survivorship bias. The Risk Agent is measured against a separate forward risk-state target, not directional benchmark returns. Results from other agents use different sources and targets and are not directly comparable to the core price-based replay. Commodities and SpaceX do not yet have historical replay coverage. Monitor-only agents do not affect the live consensus.
 
 ## Stored reports and research API
 
 Install dependencies with `python -m pip install -r requirements.txt`. Set the server environment variable `RESEARCH_API_TOKEN` to a strong private value. Run one worker with `python -m uvicorn research_server:app --workers 1`. For a hosted frontend, set `RESEARCH_WEB_ORIGINS` to the exact allowed frontend origin(s), comma separated.
 
-Use the preview's **Connect to the research API** panel with the backend URL and the access token. The API supports starting a run (`POST /runs`), checking its state (`GET /runs/{run_id}`), and reading stored reports (`GET /reports`, `GET /reports/latest`, `GET /reports/{run_id}`). The SQLite database and server job logs are stored under `reports/output/`. Use a persistent volume for this directory in a hosted deployment.
+Use the preview's **Connect to the research API** panel with the backend URL and the access token. The API supports starting a run (`POST /runs`), checking its state (`GET /runs/{run_id}`), and reading stored reports (`GET /reports`, `GET /reports/latest`, `GET /reports/{run_id}`). Local runs use SQLite at `reports/output/research_runs.sqlite3`. Hosted runs use PostgreSQL when `DATABASE_URL` is configured; server job logs remain under `reports/output/job_logs`.
 
 To import an archived research report, run `python -m reports.import_research path/to/report.json`. Legacy timestamps without a timezone are interpreted in the importing machine's local timezone.
