@@ -770,7 +770,7 @@ def run_backtest(period="2y", cost_bps_per_side=0.0):
             headline_data = headlines_as_of(historical_headlines, agent_name, signal_date)
             if not headline_data:
                 continue
-            result = agent.analyze(headline_data)
+            result = agent.analyze(headline_data, as_of=signal_date)
             signal = str(result.get("signal", "neutral")).lower()
             if signal not in {"bullish", "neutral", "bearish"}:
                 continue
