@@ -135,14 +135,35 @@
       return report;
     }
 
-    function renderMarketContext(payload) {
+    function marketSnapshotFreshness(quote, generatedAt) {
+      const timestamp = Date.parse(quote.as_of || "");
+      if (!Number.isFinite(timestamp)) return "Freshness unknown";
+
+      const dateLabel = new Intl.DateTimeFormat("en-US", {
+        timeZone: "UTC", month: "short", day: "numeric", year: "numeric"
+      }).format(new Date(timestamp));
+      const asOfDate = new Date(timestamp).toISOString().slice(0, 10);
+      const reportTimestamp = Date.parse(generatedAt || "");
+      const reportDate = Number.isFinite(reportTimestamp)
+        ? new Date(reportTimestamp).toISOString().slice(0, 10) : "";
+      const crypto = ["BTC-USD", "ETH-USD"].includes(String(quote.symbol || "").toUpperCase());
+
+      if (quote.freshness === "stale") return "Stale data · " + dateLabel;
+      if (quote.freshness === "unknown") return "Freshness unknown · " + dateLabel;
+      if (!crypto && quote.interval === "1d" && reportDate && asOfDate < reportDate) {
+        return "Last market close · " + dateLabel;
+      }
+      return "Daily data · " + dateLabel;
+    }
+
+    function renderMarketContext(payload, generatedAt) {
       if (Array.isArray(payload.market_snapshot)) {
         addText(reportRoot, "h3", "section-title", "Daily market snapshot");
         const list = addText(reportRoot, "ul", "evidence");
         for (const quote of payload.market_snapshot) {
           if (!isObject(quote)) continue;
           const details = Number.isFinite(quote.price)
-            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, quote.as_of, quote.freshness]
+            ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, marketSnapshotFreshness(quote, generatedAt)]
             : ["Daily data unavailable"];
           addText(list, "li", "", [quote.symbol, quote.label, ...details].filter(Boolean).join(" · "));
         }
@@ -156,7 +177,7 @@
         addText(list, "li", "", news.status === "unavailable" ? "News feed unavailable." : "No dated headlines found.");
       }
       for (const item of news.items) {
-        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\/\//i.test(item.link)) continue;
+        if (!isObject(item) || typeof item.link !== "string" || !/^https?:\\/\\//i.test(item.link)) continue;
         const row = addText(list, "li", "");
         const link = addText(row, "a", "", item.title);
         link.href = item.link;
@@ -165,7 +186,6 @@
         addText(row, "span", "", " · " + item.source + " · " + item.published);
       }
     }
-
     function renderReport(payload) {
       const report = validateReport(payload);
 
@@ -324,7 +344,7 @@
         agentGrid.appendChild(card);
       }
       reportRoot.appendChild(agentGrid);
-      renderMarketContext(payload);
+      renderMarketContext(payload, generatedAt);
       reportRoot.hidden = false;
     }
 
