@@ -104,6 +104,11 @@ def project_showcase():
     return FileResponse(ROOT / "docs" / "showcase.html", media_type="text/html")
 
 
+@app.get("/dashboard-link-preview.jpg", include_in_schema=False)
+def dashboard_link_preview():
+    return FileResponse(ROOT / "docs" / "dashboard-link-preview.jpg", media_type="image/jpeg")
+
+
 @app.get("/health")
 @app.get("/api", include_in_schema=False)
 def health():
