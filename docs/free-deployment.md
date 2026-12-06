@@ -23,7 +23,7 @@ the Neon database and setting `DATABASE_URL` in the local PowerShell session,
 run:
 
 ```powershell
-python .\scripts\migrate_sqlite_to_postgres.py
+python -m scripts.migrate_sqlite_to_postgres
 ```
 
 The migration copies completed report records, skips identical IDs already in
@@ -39,3 +39,9 @@ filesystem; the API's report endpoints read from PostgreSQL.
 The Render Free service can sleep while idle and has limited compute. Neon Free
 has usage limits. This is a preview configuration, not an always-on production
 deployment. The Blueprint contains no paid disk or paid compute plan.
+
+## Verify a deployment
+
+1. Open `/health` and check for HTTP 200. This endpoint confirms that the API responds.
+2. Start a run from the dashboard, wait for `completed`, and record its run ID. Open the saved report through the authenticated `GET /reports/{run_id}` endpoint.
+3. After the next service restart, fetch the same run ID again. An HTTP 200 response with the matching report verifies persistence across the restart. Check Render logs for startup errors if either request fails.

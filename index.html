@@ -203,8 +203,32 @@
         const evidenceObject = agent.evidence && typeof agent.evidence === "object" && !Array.isArray(agent.evidence) ? agent.evidence : {};
         const metadata = evidenceObject._metadata && typeof evidenceObject._metadata === "object" ? evidenceObject._metadata : {};
         const globalMetadata = metadata.source ? metadata : {};
+        if (typeof evidenceObject.error === "string" && evidenceObject.error.trim()) {
+          addText(card, "p", "feedback error", "Source error · " + evidenceObject.error);
+        }
+        const newsFeed = evidenceObject.raw_news || evidenceObject;
+        if (typeof newsFeed.source_errors === "string" &&
+            newsFeed.source_errors.trim() && newsFeed.source_errors !== "none") {
+          addText(card, "p", "feedback error", "Feed issues · " + newsFeed.source_errors);
+        }
+        if (["news", "geopolitical"].includes(agent.agent) && Array.isArray(newsFeed.headlines)) {
+          const reportTime = Date.parse(generatedAt);
+          let recent = 0, stale = 0, unknown = 0;
+          for (const headline of newsFeed.headlines) {
+            const published = Date.parse(headline?.published);
+            if (!Number.isFinite(published) || !Number.isFinite(reportTime) || published > reportTime) {
+              unknown++;
+            } else if (reportTime - published > 7 * 86400000) {
+              stale++;
+            } else {
+              recent++;
+            }
+          }
+          addText(card, "p", "agent-summary",
+            `Headline coverage · ${recent} within 7 days at report time · ${stale} older · ${unknown} date unknown`);
+        }
         const evidence = Object.entries(evidenceObject)
-          .filter(([key]) => key !== "_metadata" && !key.startsWith("_"))
+          .filter(([key]) => !["error", "raw_news", "source_errors"].includes(key) && !key.startsWith("_"))
           .sort((a, b) => Number(Array.isArray(b[1])) - Number(Array.isArray(a[1])));
         let rows = 0;
         for (const [key, details] of evidence) {
@@ -250,8 +274,9 @@
               .map(([field, value]) => field + "=" + value)
               .join(" · ");
             const row = document.createElement("li");
-            const freshnessLabel = details.freshness === "stale" ? " · Stale daily data"
-              : details.freshness === "unknown" ? " · Freshness unknown" : "";
+            const freshness = details.freshness || fieldMetadata.freshness || globalMetadata.freshness;
+            const freshnessLabel = freshness === "stale" ? " · Stale data"
+              : freshness === "unknown" ? " · Freshness unknown" : "";
             row.textContent = key + " · " + source + " · " + asOf + freshnessLabel + (values ? " · " + values : "");
             evidenceList.appendChild(row);
             rows += 1;

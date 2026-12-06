@@ -5,8 +5,11 @@ const vm = require("node:vm");
 
 const html = fs.readFileSync("index.html", "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const context = vm.createContext({ document: { getElementById: () => ({ addEventListener() {} }) },
-  fetch: () => new Promise(() => {}) });
+const context = vm.createContext({
+  document: { getElementById: () => ({ addEventListener() {} }) },
+  window: { location: { origin: "http://localhost" } },
+  fetch: () => new Promise(() => {}),
+});
 vm.runInContext(script, context);
 
 function sample() {

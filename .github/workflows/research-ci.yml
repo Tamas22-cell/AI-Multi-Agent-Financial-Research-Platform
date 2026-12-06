@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/twelve-data-market-provider
+      - feat/free-render-neon-storage
 
 permissions:
   contents: read

@@ -2,7 +2,7 @@ services:
   - type: web
     name: multi-agent-financial-research
     runtime: python
-    branch: feat/twelve-data-market-provider
+    branch: feat/free-render-neon-storage
     region: frankfurt
     plan: free
     numInstances: 1

@@ -35,14 +35,17 @@ def _change_pct(values, key):
         except (KeyError, TypeError, ValueError):
             continue
     points.sort()
-    if len(points) < 2:
-        return 0.0, 0.0
+    if len(points) < 25 or any(
+        current[0] - previous[0] != 3_600_000
+        for previous, current in zip(points, points[1:])
+    ):
+        raise RuntimeError("Incomplete Bybit hourly open-interest history")
     latest = points[-1][1]
     previous = points[-2][1]
-    oldest = points[0][1]
-    one_hour = ((latest - previous) / previous * 100) if previous else 0.0
-    one_day = ((latest - oldest) / oldest * 100) if oldest else 0.0
-    return round(one_hour, 2), round(one_day, 2)
+    oldest = points[-25][1]
+    if previous <= 0 or oldest <= 0:
+        raise RuntimeError("Invalid Bybit open-interest baseline")
+    return round((latest - previous) / previous * 100, 2), round((latest - oldest) / oldest * 100, 2)
 
 
 def _funding_history_stats(history):
