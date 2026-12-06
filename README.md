@@ -2,7 +2,7 @@
 
 [Browse the 24-page project showcase](https://multi-agent-financial-research-n7bi.onrender.com/showcase)
 
-![Full platform architecture and roadmap v1.0 to v7.0.12](docs/images/full-platform-roadmap-v1-v7-0-12.png)
+![Platform system map with the live Render and Neon preview](docs/images/platform-system-map-cloud-preview.webp)
 
 ![AI Multi-Agent Financial Research Platform](6a67ad51-9dff-441f-ac41-43154dc85e6e.png)
 
