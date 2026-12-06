@@ -75,10 +75,20 @@ class ResearchRunStore:
                         report_json JSONB NOT NULL
                     )
                 """)
-                connection.execute("""
-                    CREATE INDEX IF NOT EXISTS research_runs_generated_at
-                    ON research_runs (generated_at DESC, run_id DESC)
-                """)
+                index_exists = connection.execute("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM pg_indexes
+                        WHERE schemaname = current_schema()
+                          AND tablename = 'research_runs'
+                          AND indexname = 'research_runs_generated_at'
+                    )
+                """).fetchone()[0]
+                if not index_exists:
+                    connection.execute("""
+                        CREATE INDEX research_runs_generated_at
+                        ON research_runs (generated_at DESC, run_id DESC)
+                    """)
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS research_jobs (
                         run_id TEXT PRIMARY KEY NOT NULL,
