@@ -2,7 +2,7 @@
 
 [Browse the 24-page project showcase](https://multi-agent-financial-research-n7bi.onrender.com/showcase)
 
-![Platform system map with the live Render and Neon preview](docs/images/platform-system-map-cloud-preview.webp)
+[![Platform system map — open the live research dashboard](docs/images/platform-system-map-cloud-preview.webp)](https://multi-agent-financial-research-n7bi.onrender.com/)
 
 ![AI Multi-Agent Financial Research Platform](6a67ad51-9dff-441f-ac41-43154dc85e6e.png)
 
