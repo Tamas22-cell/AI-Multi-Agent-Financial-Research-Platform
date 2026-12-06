@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from data.news_data import get_news_data
 
 
 class NewsAgent:
-    def analyze(self, data=None):
+    def analyze(self, data=None, as_of=None):
         news_data = get_news_data() if data is None else data
 
         if (
@@ -124,7 +124,23 @@ class NewsAgent:
         extreme_negative_count = 0
         strong_positive_count = 0
 
-        report_time = datetime.now(timezone.utc)
+        if as_of is None:
+            report_time = datetime.now(timezone.utc)
+        elif isinstance(as_of, datetime):
+            report_time = as_of
+            if report_time.tzinfo is None:
+                report_time = report_time.replace(tzinfo=timezone.utc)
+            report_time = report_time.astimezone(timezone.utc)
+        elif isinstance(as_of, date):
+            report_time = datetime.combine(as_of, time.max, tzinfo=timezone.utc)
+        else:
+            report_time = datetime.fromisoformat(
+                str(as_of).replace("Z", "+00:00")
+            )
+            if report_time.tzinfo is None:
+                report_time = report_time.replace(tzinfo=timezone.utc)
+            report_time = report_time.astimezone(timezone.utc)
+
         cutoff = report_time - timedelta(days=7)
         fresh_headlines = []
         stale_headlines = 0
