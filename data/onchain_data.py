@@ -1,4 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from concurrent.futures import ThreadPoolExecutor
+import math
 
 import requests
 
@@ -8,22 +10,40 @@ SOURCE_NAME = "Blockchain.com Charts API"
 
 
 def _get_chart(chart_name, timespan="7days"):
-    last_error = None
-    for attempt in range(2):
+    metric = {"hash-rate": "HashRate", "market-price": "PriceUSD", "n-transactions": "TxCnt"}[chart_name]
+    if timespan == "7days":
         try:
             response = requests.get(
-                f"{BASE_URL}/{chart_name}",
-                params={"timespan": timespan, "format": "json"},
-                timeout=(4, 10),
+                "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics",
+                params={"assets": "btc", "metrics": metric, "frequency": "1d",
+                        "start_time": (datetime.now(timezone.utc) - timedelta(days=9)).date().isoformat(),
+                        "page_size": 20},
+                timeout=(3, 5),
             )
             response.raise_for_status()
-            values = response.json().get("values", [])
-            if len(values) >= 2:
-                return values
-            last_error = ValueError("Insufficient chart data")
-        except (requests.RequestException, ValueError) as error:
-            last_error = error
-    raise requests.RequestException(str(last_error))
+            values = []
+            for row in response.json()["data"]:
+                if row.get(metric) is None:
+                    continue
+                value = float(row[metric])
+                if math.isfinite(value):
+                    values.append({"x": datetime.fromisoformat(row["time"].replace("Z", "+00:00")).timestamp(),
+                                   "y": value, "source": "Coin Metrics Community API"})
+            values.sort(key=lambda row: row["x"])
+            if len(values) >= 8:
+                return values[-8:]
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            pass
+    response = requests.get(
+        f"{BASE_URL}/{chart_name}",
+        params={"timespan": timespan, "format": "json"},
+        timeout=(3, 5),
+    )
+    response.raise_for_status()
+    values = response.json().get("values", [])
+    if len(values) < 2:
+        raise ValueError("Insufficient chart data")
+    return values
 
 
 def _calculate_change(values):
@@ -53,7 +73,7 @@ def _calculate_period_change(values):
 
 
 def _source_metadata(values):
-    metadata = {"source": SOURCE_NAME}
+    metadata = {"source": values[-1].get("source", SOURCE_NAME) if values else SOURCE_NAME}
 
     if values:
         try:
@@ -87,7 +107,8 @@ def get_onchain_data():
         # HASHRATE
         # --------------------------------------------------
 
-        hash_rate = fetch_chart("hash-rate")
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            hash_rate, market_price, transactions = pool.map(fetch_chart, ("hash-rate", "market-price", "n-transactions"))
 
         hashrate_1d = _calculate_change(
             hash_rate
@@ -115,7 +136,7 @@ def get_onchain_data():
         # BTC PRICE
         # --------------------------------------------------
 
-        market_price = fetch_chart("market-price")
+
 
         price_1d = _calculate_change(
             market_price
@@ -143,7 +164,7 @@ def get_onchain_data():
         # TRANSACTION ACTIVITY
         # --------------------------------------------------
 
-        transactions = fetch_chart("n-transactions")
+
 
         tx_change = _calculate_change(
             transactions
