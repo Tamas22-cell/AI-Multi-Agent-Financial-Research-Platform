@@ -170,7 +170,7 @@
         addText(reportRoot, "h3", "section-title", "Daily market snapshot");
         const list = addText(reportRoot, "ul", "evidence");
         for (const quote of payload.market_snapshot) {
-          if (!isObject(quote)) continue;
+          if (!isObject(quote) || !quote.symbol) continue;
           const details = Number.isFinite(quote.price)
             ? [quote.price.toFixed(2) + " " + quote.currency, quote.source, marketSnapshotFreshness(quote, generatedAt)]
             : ["Daily data unavailable"];
@@ -234,6 +234,9 @@
         const globalMetadata = metadata.source ? metadata : {};
         if (typeof evidenceObject.error === "string" && evidenceObject.error.trim()) {
           addText(card, "p", "feedback error", "Source error · " + evidenceObject.error);
+        }
+        if (evidenceObject.source_errors && typeof evidenceObject.source_errors === "object") {
+          addText(card, "p", "feedback error", "Unavailable sources · " + Object.keys(evidenceObject.source_errors).join(", "));
         }
         const newsFeed = evidenceObject.raw_news || evidenceObject;
         if (typeof newsFeed.source_errors === "string" &&
@@ -325,11 +328,19 @@
             const fieldMetadata = metadata[key] && typeof metadata[key] === "object" ? metadata[key] : {};
             const source = details.source || fieldMetadata.source || globalMetadata.source || "derived metric";
             const asOf = details.as_of || details.timestamp || fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
+            const formatMetric = value => typeof value === "number" && agent.agent === "risk"
+              ? (key.includes("volatility") || key.includes("drawdown") ? (value * 100).toFixed(2) + "%" : value.toFixed(4))
+              : String(value);
             const values = Object.entries(details)
-              .filter(([field, value]) => !["source", "as_of", "timestamp", "freshness"].includes(field) && (typeof value === "number" || typeof value === "string"))
-              .slice(0, 3)
-              .map(([field, value]) => field + "=" + value)
-              .join(" · ");
+              .filter(([field]) => !["source", "as_of", "timestamp", "freshness"].includes(field))
+              .flatMap(([field, value]) => {
+                if (typeof value === "number" || typeof value === "string") return [field + "=" + formatMetric(value)];
+                if (key === "correlation" && value && typeof value === "object") {
+                  return Object.entries(value).filter(([other, v]) => other !== field && typeof v === "number")
+                    .map(([other, v]) => field + "/" + other + "=" + formatMetric(v));
+                }
+                return [];
+              }).slice(0, 6).join(" · ");
             const row = document.createElement("li");
             const freshness = details.freshness || fieldMetadata.freshness || globalMetadata.freshness;
             const freshnessLabel = freshness === "stale" ? " · Stale data"
@@ -342,7 +353,8 @@
             const source = fieldMetadata.source || globalMetadata.source || "derived metric";
             const asOf = fieldMetadata.as_of || globalMetadata.as_of || "report calculation";
             const row = document.createElement("li");
-            row.textContent = key + " · " + source + " · " + asOf + " · value " + details;
+            const shown = agent.agent === "risk" && typeof details === "number" && (key.includes("volatility") || key.includes("drawdown")) ? (details * 100).toFixed(2) + "%" : details;
+            row.textContent = key + " · " + source + " · " + asOf + " · value " + shown;
             evidenceList.appendChild(row);
             rows += 1;
           }
