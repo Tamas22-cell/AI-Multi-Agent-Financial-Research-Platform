@@ -8,20 +8,22 @@ SOURCE_NAME = "Blockchain.com Charts API"
 
 
 def _get_chart(chart_name, timespan="7days"):
-    response = requests.get(
-        f"{BASE_URL}/{chart_name}",
-        params={
-            "timespan": timespan,
-            "format": "json",
-        },
-        timeout=10,
-    )
-
-    response.raise_for_status()
-
-    data = response.json()
-
-    return data.get("values", [])
+    last_error = None
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                f"{BASE_URL}/{chart_name}",
+                params={"timespan": timespan, "format": "json"},
+                timeout=(4, 10),
+            )
+            response.raise_for_status()
+            values = response.json().get("values", [])
+            if len(values) >= 2:
+                return values
+            last_error = ValueError("Insufficient chart data")
+        except (requests.RequestException, ValueError) as error:
+            last_error = error
+    raise requests.RequestException(str(last_error))
 
 
 def _calculate_change(values):
@@ -73,14 +75,19 @@ def get_onchain_data():
         data = {}
         metadata = {}
 
+        errors = {}
+        def fetch_chart(name):
+            try:
+                return _get_chart(name, "7days")
+            except (requests.RequestException, ValueError) as error:
+                errors[name] = str(error)
+                return []
+
         # --------------------------------------------------
         # HASHRATE
         # --------------------------------------------------
 
-        hash_rate = _get_chart(
-            "hash-rate",
-            "7days",
-        )
+        hash_rate = fetch_chart("hash-rate")
 
         hashrate_1d = _calculate_change(
             hash_rate
@@ -108,10 +115,7 @@ def get_onchain_data():
         # BTC PRICE
         # --------------------------------------------------
 
-        market_price = _get_chart(
-            "market-price",
-            "7days",
-        )
+        market_price = fetch_chart("market-price")
 
         price_1d = _calculate_change(
             market_price
@@ -139,10 +143,7 @@ def get_onchain_data():
         # TRANSACTION ACTIVITY
         # --------------------------------------------------
 
-        transactions = _get_chart(
-            "n-transactions",
-            "7days",
-        )
+        transactions = fetch_chart("n-transactions")
 
         tx_change = _calculate_change(
             transactions
@@ -172,9 +173,11 @@ def get_onchain_data():
 
         if not data:
             return {
-                "error": "No usable on-chain data returned."
+                "error": "No usable on-chain data returned.", "source_errors": errors
             }
 
+        if errors:
+            data["source_errors"] = errors
         data["_metadata"] = metadata
         return data
 
