@@ -86,7 +86,7 @@
     function addText(parent, tag, className, value) {
       const element = document.createElement(tag);
       if (className) element.className = className;
-      element.textContent = value == null ? "—" : String(value);
+      element.textContent = value === undefined ? "" : value === null ? "—" : String(value);
       parent.appendChild(element);
       return element;
     }
